@@ -47,5 +47,10 @@ export async function apiRequest<T>(
   if (contentType && contentType.includes('application/json')) {
     return response.json() as Promise<T>;
   }
+  if (contentType && contentType.includes('text/html')) {
+    throw new Error(
+      'The API returned an HTML page instead of data. The backend may be unavailable or API routing may be misconfigured.'
+    );
+  }
   return null as unknown as T;
 }

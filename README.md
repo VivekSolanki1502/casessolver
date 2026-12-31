@@ -41,6 +41,10 @@ NyayaFlow is an AI-powered legal intelligence and judicial case-solving ecosyste
 
 The app also includes readiness checks, related-case exploration, notifications, audit logs, and English/Hindi/Gujarati interface text. Feature availability varies by role and deployment configuration.
 
+## 🌐 Cloudflare preview
+
+The frontend-only preview is available at [nyayaflow-ecs.pages.dev](https://nyayaflow-ecs.pages.dev). The FastAPI backend is not deployed, so sign-in, demo workspaces, case workflows, evidence uploads, and other API-backed features are unavailable. Use only fictional data; do not submit real case files or personal information.
+
 ## 🧰 Technology
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS
