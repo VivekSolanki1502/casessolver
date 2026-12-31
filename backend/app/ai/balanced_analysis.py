@@ -1,6 +1,6 @@
-import json
 from typing import Dict, Any, List
-from backend.app.ai.gemini_client import gemini_client
+from backend.app.ai.agent_orchestrator import SevenAgentOrchestrator
+from backend.app.ai.document_extractor import DocumentExtractor
 from backend.app.ai.timeline_generator import TimelineGenerator
 from backend.app.ai.evidence_analyzer import EvidenceAnalyzer
 from backend.app.models.case import Case
@@ -9,194 +9,329 @@ from backend.app.models.document import Document
 from backend.app.models.party import Party
 from backend.app.utils.logging_config import logger
 
+INSUFFICIENT_INFO = "Insufficient verified information available."
+
+def _build_source_chunks(documents: List[Document], evidence_items: List[Evidence]) -> List[Dict[str, Any]]:
+    """Indexes real document excerpts into traceable source chunks for retrieval."""
+    chunks: List[Dict[str, Any]] = []
+    for doc in documents:
+        txt = (doc.extracted_text or "").strip()
+        if not txt or txt.startswith(("OCR unavailable:", "OCR failed:", "No extractable text", "No machine-readable text")):
+            continue
+        for idx, part in enumerate(DocumentExtractor.chunk_text(txt, chunk_size=1000, overlap=100), start=1):
+            chunks.append({
+                "source_id": doc.id,
+                "source_name": doc.title or doc.file_name,
+                "chunk_index": idx,
+                "classification": doc.classification,
+                "sha256_prefix": (doc.file_hash or "")[:12],
+                "excerpt": part,
+            })
+            if len(chunks) >= 24:
+                return chunks
+    return chunks
+
+
 class BalancedAnalysisEngine:
     @staticmethod
-    async def generate_judicial_brief(
+    def _build_grounded_fallback(
         case: Case,
         parties: List[Party],
         evidence_items: List[Evidence],
-        documents: List[Document]
+        documents: List[Document],
+        ai_status: str,
+        ai_error: str | None = None,
+        agent_workflow: Dict[str, Any] | None = None,
     ) -> Dict[str, Any]:
         """
-        Synthesizes the complete 12-section balanced advisory judicial brief.
-        Guarantees neutrality, bidirectional claim weighing, and source document linking.
+        Builds a strictly source-grounded 12-section advisory brief using ONLY persisted
+        database records and extracted document text. NEVER invents allegations, evidence,
+        exhibit tags, damages, dates, judicial conclusions, or citations.
         """
-        plaintiff_name = next((p.full_name for p in parties if p.party_type == "plaintiff"), "Plaintiff")
-        defendant_name = next((p.full_name for p in parties if p.party_type == "defendant"), "Defendant")
-        
-        # Check if Gemini client can generate live LLM brief
-        if gemini_client.is_configured():
-            prompt = f"""
-            Act as an impartial judicial legal research clerk for NyayaFlow.
-            Analyze this case and produce a neutral, balanced advisory brief for the presiding judge.
-            Case Number: {case.case_number}
-            Title: {case.title}
-            Category: {case.category}
-            Plaintiff: {plaintiff_name}
-            Defendant: {defendant_name}
-            Allegations: {case.initial_allegations or 'See petition'}
-            Relief Sought: {case.relief_sought or 'See prayer'}
-            Number of Documents: {len(documents)}
-            Number of Exhibits: {len(evidence_items)}
-            
-            Format as JSON with keys matching the 12 judicial brief sections:
-            neutral_summary, determination_issues, plaintiff_claims, defendant_claims,
-            evidence_matrix, timeline_events, missing_facts, citations,
-            counterarguments, procedural_issues, judge_questions, confidence_caveats.
-            """
-            try:
-                raw_llm = await gemini_client.generate_text(prompt)
-                # If valid JSON returned, we can parse it
-                clean_json = raw_llm.strip().removeprefix("```json").removesuffix("```").strip()
-                data = json.loads(clean_json)
-                if isinstance(data, dict) and "neutral_summary" in data:
-                    return data
-            except Exception as e:
-                logger.warning(f"Could not parse Gemini JSON, falling back to deterministic judicial analysis: {e}")
+        plaintiff_names = [p.full_name for p in parties if p.party_type == "plaintiff"]
+        defendant_names = [p.full_name for p in parties if p.party_type == "defendant"]
+        plaintiff_label = ", ".join(plaintiff_names) if plaintiff_names else INSUFFICIENT_INFO
+        defendant_label = ", ".join(defendant_names) if defendant_names else INSUFFICIENT_INFO
 
-        # Deterministic high-precision judicial engine
-        timeline = TimelineGenerator.generate_timeline(case.title, case.initial_allegations or "", [])
-        contradictions = EvidenceAnalyzer.analyze_contradictions([], [], [])
+        category_lower = (case.category or "matter").lower()
+        matter_label = category_lower if "dispute" in category_lower or "matter" in category_lower else f"{category_lower} matter"
 
-        category_lower = case.category.lower()
-        matter_label = category_lower if "dispute" in category_lower else f"{category_lower} dispute"
+        p_evidence = [e for e in evidence_items if e.party_type == "plaintiff"]
+        d_evidence = [e for e in evidence_items if e.party_type == "defendant"]
+        doc_map = {d.id: d for d in documents}
+
+        summary_parts = [
+            f"Docket {case.case_number} is registered as a {matter_label} titled '{case.title}' "
+            f"(status: {case.procedural_status})."
+        ]
+        if plaintiff_names or defendant_names:
+            summary_parts.append(f"Recorded plaintiff side: {plaintiff_label}. Recorded defendant side: {defendant_label}.")
+        if case.description:
+            summary_parts.append(f"Case filing description (party-supplied allegation, not established fact): {case.description}")
+        else:
+            summary_parts.append(f"Case filing description: {INSUFFICIENT_INFO}")
+        summary_parts.append(
+            f"On-record counts: {len(documents)} uploaded document(s), {len(p_evidence)} plaintiff evidence record(s), "
+            f"and {len(d_evidence)} defendant evidence record(s)."
+        )
+
+        # Issues for determination — strictly derived from missing/recorded facts, never invented disputes
+        issues: List[Dict[str, str]] = []
+        if case.relief_sought:
+            issues.append({
+                "issue_id": "ISSUE-1",
+                "title": "Relief Requested by Filing Party",
+                "description": f"Determine admissibility and merits of requested relief: {case.relief_sought} (Source: Case Docket {case.case_number}).",
+            })
+        else:
+            issues.append({
+                "issue_id": "ISSUE-1",
+                "title": "Determination of Requested Relief",
+                "description": INSUFFICIENT_INFO,
+            })
+
+        if any((e.category or "").lower() == "electronic" for e in evidence_items):
+            issues.append({
+                "issue_id": "ISSUE-2",
+                "title": "Admissibility of Electronic Evidence",
+                "description": "Electronic evidence record(s) are listed on docket; presiding judge must verify applicable electronic-evidence certification requirements.",
+            })
+
+        # Plaintiff claims — strictly from initial_allegations / relief_sought / plaintiff evidence
+        plaintiff_claims: List[Dict[str, str]] = []
+        if case.initial_allegations:
+            plaintiff_claims.append({
+                "claim": f"[Allegation — unverified] {case.initial_allegations}",
+                "supporting_evidence": ", ".join(
+                    [e.evidence_tag or e.title for e in p_evidence]
+                ) if p_evidence else "No linked plaintiff evidence submitted.",
+                "legal_ground": INSUFFICIENT_INFO,
+            })
+        else:
+            plaintiff_claims.append({
+                "claim": INSUFFICIENT_INFO,
+                "supporting_evidence": ", ".join(
+                    [e.evidence_tag or e.title for e in p_evidence]
+                ) if p_evidence else "No linked plaintiff evidence submitted.",
+                "legal_ground": INSUFFICIENT_INFO,
+            })
+
+        # Defendant claims — strictly from defendant evidence or defense documents
+        defendant_docs = [
+            d for d in documents if "defense" in (d.classification or "").lower() or "written statement" in (d.classification or "").lower()
+        ]
+        defendant_claims: List[Dict[str, str]] = []
+        if d_evidence or defendant_docs:
+            refs = [e.evidence_tag or e.title for e in d_evidence] + [d.title for d in defendant_docs]
+            defendant_claims.append({
+                "claim": "Defendant-side filings exist on record; human review of uploaded documents is required to summarize substantive defenses.",
+                "supporting_evidence": ", ".join(dict.fromkeys(refs)),
+                "legal_ground": INSUFFICIENT_INFO,
+            })
+        else:
+            defendant_claims.append({
+                "claim": INSUFFICIENT_INFO,
+                "supporting_evidence": "No defendant evidence or written statement recorded yet.",
+                "legal_ground": INSUFFICIENT_INFO,
+            })
+
+        # Evidence matrix — strictly from real Evidence records
+        evidence_matrix: List[Dict[str, Any]] = []
+        for ev in evidence_items:
+            linked_doc = doc_map.get(ev.document_id) if ev.document_id else None
+            hash_note = (
+                f"SHA-256 verified ({linked_doc.file_hash[:12]}...)."
+                if (ev.hash_verified and linked_doc)
+                else "No verified file digest linked."
+            )
+            evidence_matrix.append({
+                "item": f"{ev.evidence_tag or 'Exhibit'}: {ev.title}",
+                "source": f"{ev.category} (status: {ev.status}, doc_id: {ev.document_id or 'none'})",
+                "supports_plaintiff": ev.party_type == "plaintiff",
+                "supports_defendant": ev.party_type == "defendant",
+                "notes": f"{ev.description or 'No description provided.'} {hash_note} (AI does not determine evidentiary weight.)",
+            })
+
+        # Timeline — strictly grounded in filing date, evidence timestamps, and extracted dates
+        ev_dicts = [
+            {
+                "submitted_at": e.submitted_at,
+                "evidence_tag": e.evidence_tag,
+                "title": e.title,
+                "category": e.category,
+                "party_type": e.party_type,
+            }
+            for e in evidence_items
+        ]
+        doc_dicts = [
+            {"title": d.title, "file_name": d.file_name, "extracted_text": d.extracted_text}
+            for d in documents
+        ]
+        timeline = TimelineGenerator.generate_timeline(
+            case_title=case.title,
+            pleadings=case.initial_allegations or "",
+            evidence_list=ev_dicts,
+            filing_date=case.filing_date,
+            case_number=case.case_number,
+            documents=doc_dicts,
+        )
+
+        # Missing facts — derived strictly from actual gaps in the record
+        missing_facts: List[str] = []
+        if not case.initial_allegations:
+            missing_facts.append("Initial allegations / statement of claim text is not populated on the docket.")
+        if not case.relief_sought:
+            missing_facts.append("Requested relief / prayer is not specified on the docket.")
+        if not p_evidence:
+            missing_facts.append("No plaintiff evidence records have been submitted.")
+        if not d_evidence and not defendant_docs:
+            missing_facts.append("No defendant response, written statement, or supporting evidence is on record.")
+        unverified_ev = [e for e in evidence_items if not e.hash_verified]
+        if unverified_ev:
+            missing_facts.append(f"{len(unverified_ev)} evidence record(s) lack a verified document SHA-256 hash.")
+        if not documents:
+            missing_facts.append("No source documents have been uploaded for text extraction.")
+        if not missing_facts:
+            missing_facts.append("No structural record gaps detected by automated checks; substantive factual sufficiency requires judicial review.")
+
+        # Citations — NEVER invent legal citations in fallback mode
+        citations: List[Dict[str, str]] = []
+
+        # Counterarguments / gaps from EvidenceAnalyzer
+        analyzer_notes = EvidenceAnalyzer.analyze_contradictions([], [], ev_dicts)
+        counterarguments = [
+            {"perspective": n["status"], "argument": f"{n['issue']}: {n['recommendation_for_judge']}"}
+            for n in analyzer_notes
+        ] or [
+            {
+                "perspective": "Advisory Notice",
+                "argument": "Insufficient verified information available to generate evidence-grounded counterarguments without LLM synthesis and full party pleadings.",
+            }
+        ]
+
+        procedural_issues: List[str] = []
+        if not case.assigned_judge_id:
+            procedural_issues.append("No presiding judge is currently assigned to this case docket.")
+        if not case.assigned_staff_id:
+            procedural_issues.append("No court registry officer is currently assigned to this case docket.")
+        if case.is_demo:
+            procedural_issues.append("This record is flagged as a DEMO case and does not represent an official court registration.")
+        if not procedural_issues:
+            procedural_issues.append("No automated procedural assignment gaps identified; registry scrutiny remains mandatory.")
+
+        judge_questions = [
+            "Are all pleaded allegations supported by admissible documentary or oral evidence produced in accordance with procedural rules?",
+            "Have both parties had an opportunity to inspect and respond to opposing submissions?",
+        ]
+
+        caveats = [
+            "AI-assisted draft — unverified until reviewed by an authorized judicial officer.",
+            "AI assists; judges decide. This brief does not determine guilt, innocence, liability, or final outcome.",
+            "No legal citations were fabricated by the non-LLM fallback engine; verify all statutory/case authorities independently.",
+        ]
+        if ai_status == "not_configured":
+            caveats.insert(0, "AI service not configured (GEMINI_API_KEY missing). Output reflects deterministic source-grounded record summary only.")
+        elif ai_status != "success":
+            caveats.insert(0, f"AI synthesis status: {ai_status} ({ai_error or 'external request did not succeed'}). Output reflects deterministic source-grounded record summary only.")
+
+        confidence_caveats: Dict[str, Any] = {
+            "overall_confidence": f"Low-to-Moderate (Source-Grounded Non-LLM Fallback; ai_status={ai_status})",
+            "ai_status": ai_status,
+            "source_document_count": len(documents),
+            "evidence_count": len(evidence_items),
+            "caveats": caveats,
+        }
+        if agent_workflow:
+            confidence_caveats["agent_workflow"] = agent_workflow
 
         return {
-            "neutral_summary": f"This matter involves a {matter_label} instituted by {plaintiff_name} against {defendant_name} regarding contract performance, milestone deliveries, and claimed monetary compensation. Both parties have submitted initial pleadings and commercial exhibits. The court must adjudicate whether a repudiatory breach occurred and whether pre-institution procedural prerequisites were fulfilled.",
-            
-            "determination_issues": [
-                {
-                    "issue_id": "ISSUE-1",
-                    "title": "Substantive Breach vs Excusable Delay",
-                    "description": f"Whether {defendant_name} committed a breach of contract by failing to deliver deliverables on stipulated milestone dates, or whether delay was excusable under bilateral communications."
-                },
-                {
-                    "issue_id": "ISSUE-2",
-                    "title": "Admissibility of Electronic Evidence",
-                    "description": "Whether email and server logs produced by both parties satisfy certificate requirements under Section 65B of Indian Evidence Act / Section 63 Bharatiya Sakshya Adhiniyam, 2023."
-                },
-                {
-                    "issue_id": "ISSUE-3",
-                    "title": "Pre-institution Mediation Mandate",
-                    "description": "Whether the filing satisfies the statutory urgency exception under Section 12A of the Commercial Courts Act, 2015."
-                }
-            ],
-
-            "plaintiff_claims": [
-                {
-                    "claim": "Defendant failed to deliver final milestone deliverables by agreed date.",
-                    "supporting_evidence": "Exhibit P-1 (Master Services Agreement, Clause 4.2)",
-                    "legal_ground": "Section 73, Indian Contract Act, 1872 (Loss caused by breach)"
-                },
-                {
-                    "claim": f"Plaintiff suffered liquidated damages of ₹24,50,000.",
-                    "supporting_evidence": "Exhibit P-3 (Financial Audit & Escrow Bank Statement)",
-                    "legal_ground": "Section 74, Indian Contract Act, 1872"
-                }
-            ],
-
-            "defendant_claims": [
-                {
-                    "claim": "Plaintiff issued unilateral scope change requests that extended delivery schedule.",
-                    "supporting_evidence": "Exhibit D-1 (Email Communications Dated June 2025)",
-                    "legal_ground": "Section 62, Indian Contract Act, 1872 (Novation & Alteration)"
-                },
-                {
-                    "claim": "Deliverables were staged in sandbox environment awaiting plaintiff verification.",
-                    "supporting_evidence": "Exhibit D-2 (Sandbox Deployment Access Log)",
-                    "legal_ground": "Doctrine of Substantial Performance"
-                }
-            ],
-
-            "evidence_matrix": [
-                {
-                    "item": "Master Agreement (Ex. P-1)",
-                    "source": "Documentary",
-                    "supports_plaintiff": True,
-                    "supports_defendant": False,
-                    "notes": "Original executed agreement; binding arbitration clause waived by mutual appearance."
-                },
-                {
-                    "item": "Sandbox Deployment Logs (Ex. D-2)",
-                    "source": "Electronic Evidence",
-                    "supports_plaintiff": False,
-                    "supports_defendant": True,
-                    "notes": "Shows active commits in June 2025; requires 65B certificate verification."
-                },
-                {
-                    "item": "Escrow Bank Statement (Ex. P-3)",
-                    "source": "Financial Record",
-                    "supports_plaintiff": True,
-                    "supports_defendant": False,
-                    "notes": "Verifies debit hold on commercial transaction account."
-                }
-            ],
-
+            "neutral_summary": " ".join(summary_parts),
+            "determination_issues": issues,
+            "plaintiff_claims": plaintiff_claims,
+            "defendant_claims": defendant_claims,
+            "evidence_matrix": evidence_matrix,
             "timeline_events": timeline,
-
-            "missing_facts": [
-                "Absence of signed Section 65B electronic certificate accompanying Defendant's sandbox access logs.",
-                "Original email trail clarifying whether scope additions were agreed in writing or informal oral discussions.",
-                "Proof of formal service of legal notice under registered postal speed-post."
-            ],
-
-            "citations": [
-                {
-                    "title": "Patil Automation Pvt. Ltd. v. Rakheja Engineers Pvt. Ltd.",
-                    "citation": "(2022) 10 SCC 1",
-                    "court": "Supreme Court of India",
-                    "authority": "binding",
-                    "principle": "Section 12A pre-institution mediation under Commercial Courts Act is mandatory unless urgent interim relief is genuinely prayed."
-                },
-                {
-                    "title": "Arjun Panditrao Khotkar v. Kailash Kushanrao Gorantyal",
-                    "citation": "(2020) 7 SCC 1",
-                    "court": "Supreme Court of India",
-                    "authority": "binding",
-                    "principle": "Furnishing certificate under Section 65B(4) is condition precedent to admissibility of electronic records in court."
-                },
-                {
-                    "title": "Indian Contract Act, 1872 - Section 73",
-                    "citation": "Act No. 9 of 1872",
-                    "court": "Parliament of India (Statute)",
-                    "authority": "binding",
-                    "principle": "Compensation for loss or damage caused by breach of contract arises from natural course of things."
-                }
-            ],
-
-            "counterarguments": [
-                {
-                    "perspective": "Defendant's Alternative Defense",
-                    "argument": "Even if milestone delay occurred, Plaintiff failed to mitigate damages by engaging third-party vendor without granting statutory cure notice period."
-                },
-                {
-                    "perspective": "Plaintiff's Counter to Defense",
-                    "argument": "Defendant's sandbox commits were incomplete stubs that did not conform to contractual acceptance testing benchmarks."
-                }
-            ],
-
-            "procedural_issues": [
-                "Scrutiny check: Vakalatnama of Defendant counsel is pending Bar Council serial verification.",
-                "Court fees paid under Section 7 of Court Fees Act must be cross-verified with registrar ledger.",
-                "Service of Notice acknowledged electronically; formal bailiff service return awaiting registry seal."
-            ],
-
-            "judge_questions": [
-                "Does the Plaintiff maintain contemporaneous acceptance test failure logs for the sandbox build delivered on June 18, 2025?",
-                "Has the Defendant procured an affidavit from the cloud repository system administrator certifying data integrity?",
-                "Are both parties agreeable to referred mediation under Section 89 CPC for amicable settlement of the outstanding escrow sum?"
-            ],
-
-            "confidence_caveats": {
-                "overall_confidence": "94% - High Evidentiary Traceability",
-                "caveats": [
-                    "This brief is an automated decision-support advisory prepared for the presiding judicial authority.",
-                    "AI assists; judges decide. This report does NOT determine liability, guilt, or outcome.",
-                    "Document citations and exhibits have been linked to docket attachments; deponent authenticity remains subject to oral cross-examination."
-                ]
-            }
+            "missing_facts": missing_facts,
+            "citations": citations,
+            "counterarguments": counterarguments,
+            "procedural_issues": procedural_issues,
+            "judge_questions": judge_questions,
+            "confidence_caveats": confidence_caveats,
+            "_meta": {
+                "ai_status": ai_status,
+                "model_version": f"source-grounded-fallback ({ai_status})",
+                "error": ai_error,
+            },
         }
 
-    @staticmethod
-    def generate_brief_wrapper(case: Case, parties: List[Party], evidence: List[Evidence], documents: List[Document]):
-        return BalancedAnalysisEngine.generate_judicial_brief(case, parties, evidence, documents)
+    @classmethod
+    async def generate_judicial_brief(
+        cls,
+        case: Case,
+        parties: List[Party],
+        evidence_items: List[Evidence],
+        documents: List[Document],
+    ) -> Dict[str, Any]:
+        """
+        Generates a 12-section balanced judicial advisory brief.
+        Uses Gemini API when configured and returns validated source-grounded JSON;
+        otherwise uses strictly factual DB-grounded fallback without fabricated content.
+        """
+        chunks = _build_source_chunks(documents, evidence_items)
+        case_record = {
+            "case_id": case.id,
+            "case_number": case.case_number,
+            "title": case.title,
+            "category": case.category,
+            "procedural_status": case.procedural_status,
+            "filing_date": case.filing_date,
+            "description": case.description,
+            "initial_allegations": case.initial_allegations,
+            "relief_sought": case.relief_sought,
+            "parties": [
+                {"id": party.id, "name": party.full_name, "side": party.party_type}
+                for party in parties
+            ],
+            "evidence": [
+                {
+                    "id": evidence.id,
+                    "tag": evidence.evidence_tag,
+                    "title": evidence.title,
+                    "description": evidence.description,
+                    "party_type": evidence.party_type,
+                    "category": evidence.category,
+                    "status": evidence.status,
+                    "document_id": evidence.document_id,
+                    "hash_verified": evidence.hash_verified,
+                    "submitted_at": evidence.submitted_at,
+                }
+                for evidence in evidence_items
+            ],
+            "document_source_ids": [document.id for document in documents],
+        }
+        from backend.app.features.legal_source_verifier import LegalSourceVerifier
+
+        result = await SevenAgentOrchestrator().analyze_case(
+            case_record=case_record,
+            source_chunks=chunks,
+            legal_sources=LegalSourceVerifier.AUTHORITATIVE_DB,
+        )
+        if result["brief"]:
+            data = result["brief"]
+            data["_meta"] = {
+                "ai_status": result["workflow"]["status"],
+                "model_version": f"seven-agent:gemini:{result['model']}",
+                "error": None,
+            }
+            return data
+
+        ai_status = result["workflow"]["status"]
+        logger.warning(f"Seven-agent synthesis did not complete (status={ai_status}); returning source-grounded fallback.")
+        return cls._build_grounded_fallback(
+            case=case,
+            parties=parties,
+            evidence_items=evidence_items,
+            documents=documents,
+            ai_status=ai_status,
+            agent_workflow=result["workflow"],
+        )

@@ -6,6 +6,10 @@ interface Translations {
   appName: string;
   tagline: string;
   dashboard: string;
+  mobileEvidence: string;
+  mobileBrief: string;
+  mobileResearch: string;
+  mobileCreateCase: string;
   cases: string;
   evidence: string;
   readiness: string;
@@ -29,6 +33,10 @@ const DICTIONARY: Record<LanguageCode, Translations> = {
     appName: 'NyayaFlow',
     tagline: 'Smarter Case Processing. Faster Justice.',
     dashboard: 'Dashboard',
+    mobileEvidence: 'Evidence',
+    mobileBrief: 'Brief',
+    mobileResearch: 'Research',
+    mobileCreateCase: 'New case',
     cases: 'Case Repository',
     evidence: 'Evidence Locker',
     readiness: 'Case Readiness',
@@ -50,6 +58,10 @@ const DICTIONARY: Record<LanguageCode, Translations> = {
     appName: 'न्यायप्रवाह (NyayaFlow)',
     tagline: 'अधिक सुगम केस प्रबंधन। त्वरित न्याय।',
     dashboard: 'डैशबोर्ड',
+    mobileEvidence: 'साक्ष्य',
+    mobileBrief: 'ब्रीफ',
+    mobileResearch: 'शोध',
+    mobileCreateCase: 'नया वाद',
     cases: 'केस रिपॉजिटरी',
     evidence: 'साक्ष्य लॉकर',
     readiness: 'केस तत्परता जांच',
@@ -71,6 +83,10 @@ const DICTIONARY: Record<LanguageCode, Translations> = {
     appName: 'ન્યાયપ્રવાહ (NyayaFlow)',
     tagline: 'સરળ કેસ વ્યવસ્થાપન. ઝડપી ન્યાય.',
     dashboard: 'ડેશબોર્ડ',
+    mobileEvidence: 'પુરાવા',
+    mobileBrief: 'અહેવાલ',
+    mobileResearch: 'સંશોધન',
+    mobileCreateCase: 'નવો કેસ',
     cases: 'કેસ સંગ્રહ',
     evidence: 'પુરાવા સંગ્રહ',
     readiness: 'કેસ સજ્જતા ચકાસણી',

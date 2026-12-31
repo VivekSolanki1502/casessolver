@@ -15,4 +15,4 @@ def get_evidence_graph(
     current_user: User = Depends(get_current_user)
 ):
     PermissionService.verify_case_access(db, case_id, current_user, "read")
-    return EvidenceGraphService.build_case_graph(db, case_id)
+    return EvidenceGraphService.build_case_graph(db, case_id, current_user)

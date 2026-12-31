@@ -1,9 +1,4 @@
-from fastapi.testclient import TestClient
-from backend.app.main import app
-
-client = TestClient(app)
-
-def test_evidence_workflow():
+def test_evidence_workflow(client):
     login_resp = client.post("/api/auth/demo-login/plaintiff")
     token = login_resp.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -25,5 +20,5 @@ def test_evidence_workflow():
     assert submit_resp.status_code == 200
     ev_data = submit_resp.json()
     assert ev_data["party_type"] == "plaintiff"
-    assert ev_data["hash_verified"] is True
+    assert ev_data["hash_verified"] is False
     assert "Exhibit P-" in ev_data["evidence_tag"]

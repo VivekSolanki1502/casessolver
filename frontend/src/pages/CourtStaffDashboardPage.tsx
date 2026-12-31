@@ -1,151 +1,144 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileCheck, Users, ShieldCheck, CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { caseService } from '../services/caseService';
 import { Case, User } from '../types';
 import { CaseStatusBadge } from '../components/cases/CaseStatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { ErrorMessage } from '../components/common/ErrorMessage';
 
 export const CourtStaffDashboardPage: React.FC = () => {
   const [cases, setCases] = useState<Case[]>([]);
   const [lawyers, setLawyers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const [cList, uList] = await Promise.all([
+      const [caseList, userList] = await Promise.all([
         caseService.getCases(),
-        apiRequest<User[]>('/users').catch(() => []),
+        apiRequest<User[]>('/users'),
       ]);
-      setCases(cList);
-      setLawyers(uList.filter((u) => ['plaintiff_lawyer', 'defendant_lawyer'].includes(u.role)));
+      setCases(caseList);
+      setLawyers(userList.filter((item) => ['plaintiff_lawyer', 'defendant_lawyer'].includes(item.role)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load registry records.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    void fetchData();
   }, []);
 
   const handleVerifyLawyer = async (lawyerId: string, status: 'verified' | 'rejected') => {
+    setActionError(null);
     try {
       await apiRequest('/users/verify-lawyer', {
         method: 'POST',
         body: JSON.stringify({ lawyer_id: lawyerId, status }),
       });
-      fetchData();
-    } catch (err: any) {
-      alert(err.message || 'Verification update failed.');
+      await fetchData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Verification update failed.');
     }
   };
 
   return (
-    <div className="space-y-6">
-      
-      {/* Registry Header */}
-      <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-900/60 text-emerald-300 text-xs font-bold mb-2 border border-emerald-800">
-          <FileCheck className="w-3.5 h-3.5" />
-          <span>Court Registry Wing &bull; Procedural Scrutiny & Administration</span>
-        </div>
-        <h1 className="text-2xl font-black">
-          Registry Docket & Scrutiny Administration
-        </h1>
-        <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-          Manage filing scrutiny, verify advocate Bar Council standing, coordinate notifications, and monitor compliance with procedural deadlines.
+    <div className="space-y-8">
+      <header className="border-b border-[#dedfd9] pb-6">
+        <p className="nf-kicker">Court registry · Staff workspace</p>
+        <h1 className="nf-page-title mt-2">Registry desk</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+          Review lawyer registration status and open case records available to this registry account.
         </p>
-      </div>
+      </header>
 
-      {/* Advocate Bar Council Verification Desk */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+      {error && <ErrorMessage message={error} onRetry={() => { void fetchData(); }} />}
+      {actionError && <ErrorMessage message={actionError} />}
+
+      <section aria-labelledby="lawyer-verification-heading">
+        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="font-bold text-base text-slate-900">Advocate Bar Council Verification Desk</h2>
-            <p className="text-xs text-slate-500">
-              Scrutinize Bar Council enrollment numbers before granting representation rights on active dockets.
-            </p>
+            <p className="nf-kicker">Registration review</p>
+            <h2 id="lawyer-verification-heading" className="mt-1 font-editorial text-2xl text-[#19343d]">Counsel verification</h2>
           </div>
-          <span className="text-xs font-bold bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-            {lawyers.length} Enrolled Counsel
-          </span>
+          <p className="text-sm text-[#637178]">{lawyers.length} lawyer accounts</p>
         </div>
-
-        <div className="divide-y divide-slate-100">
-          {lawyers.map((l) => (
-            <div key={l.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div>
-                <span className="font-bold text-slate-900 text-sm">{l.full_name}</span>
-                <span className="text-slate-500 ml-2">({l.email})</span>
-                <div className="mt-1 flex items-center gap-3 text-slate-400">
-                  <span>Bar Reg: <strong>{l.bar_registration_number || 'N/A'}</strong></span>
-                  <span>&bull;</span>
-                  <span>Role: <strong className="capitalize">{l.role.replace('_', ' ')}</strong></span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                    l.is_verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {l.is_verified ? 'Verified' : 'Pending Verification'}
-                </span>
-
-                {!l.is_verified ? (
-                  <button
-                    onClick={() => handleVerifyLawyer(l.id, 'verified')}
-                    className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition"
-                  >
-                    Authorize
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleVerifyLawyer(l.id, 'rejected')}
-                    className="px-3 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 font-semibold text-xs transition"
-                  >
-                    Revoke
-                  </button>
-                )}
-              </div>
+        <div className="overflow-hidden rounded-md border border-[#dedfd9] bg-[#fffefa]">
+          {loading ? (
+            <div className="p-8"><LoadingSpinner message="Loading registration records…" size="md" /></div>
+          ) : lawyers.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="nf-table min-w-[700px]">
+                <thead>
+                  <tr><th scope="col">Counsel</th><th scope="col">Registration</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Verification action</span></th></tr>
+                </thead>
+                <tbody>
+                  {lawyers.map((lawyer) => (
+                    <tr key={lawyer.id}>
+                      <td><span className="block font-semibold text-[#19343d]">{lawyer.full_name}</span><span className="mt-1 block text-xs text-[#718087]">{lawyer.email}</span></td>
+                      <td><span className="block">{lawyer.bar_registration_number || 'Not provided'}</span><span className="mt-1 block text-xs capitalize text-[#718087]">{lawyer.role.replaceAll('_', ' ')}</span></td>
+                      <td>
+                        <span className={`inline-flex items-center gap-2 text-xs font-semibold ${lawyer.is_verified ? 'text-[#456c56]' : 'text-[#9a682b]'}`}>
+                          <span className={`h-2 w-2 rounded-full ${lawyer.is_verified ? 'bg-[#4d7259]' : 'bg-[#c28a3a]'}`} />
+                          {lawyer.is_verified ? 'Verified' : 'Pending'}
+                        </span>
+                      </td>
+                      <td>
+                        {lawyer.is_verified ? (
+                          <button type="button" onClick={() => { void handleVerifyLawyer(lawyer.id, 'rejected'); }} className="min-h-9 rounded-md border border-[#e5cdca] px-3 text-xs font-semibold text-[#934a45] hover:bg-[#fcf3f2]">
+                            Revoke verification
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => { void handleVerifyLawyer(lawyer.id, 'verified'); }} className="min-h-9 rounded-md border border-[#c6d6cc] px-3 text-xs font-semibold text-[#456c56] hover:bg-[#f1f6f2]">
+                            Verify registration
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          ) : <p className="px-6 py-9 text-center text-sm text-[#718087]">No lawyer registration records are available.</p>}
         </div>
-      </div>
+      </section>
 
-      {/* Case Scrutiny Pipeline */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <h2 className="font-bold text-base text-slate-900 pb-2 border-b border-slate-100">
-          Matters Pending Registry Scrutiny ({cases.length})
-        </h2>
-
-        {loading ? (
-          <LoadingSpinner message="Loading dockets..." size="md" />
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {cases.map((c) => (
-              <div key={c.id} className="py-3 flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded mr-2 border border-slate-200">
-                    {c.case_number}
-                  </span>
-                  <span className="font-bold text-slate-900">{c.title}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <CaseStatusBadge status={c.procedural_status} />
-                  <Link to={`/cases/${c.id}`} className="text-sky-600 font-bold hover:underline">
-                    Scrutinize
-                  </Link>
-                </div>
-              </div>
-            ))}
+      <section aria-labelledby="registry-cases-heading">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <div>
+            <p className="nf-kicker">Case records</p>
+            <h2 id="registry-cases-heading" className="mt-1 font-editorial text-2xl text-[#19343d]">Registry matters</h2>
           </div>
-        )}
-      </div>
-
+          <span className="text-sm text-[#637178]">{cases.length} records</span>
+        </div>
+        <div className="overflow-hidden rounded-md border border-[#dedfd9] bg-[#fffefa]">
+          {loading ? (
+            <div className="p-8"><LoadingSpinner message="Loading registry matters…" size="md" /></div>
+          ) : cases.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="nf-table min-w-[680px]">
+                <thead><tr><th scope="col">Matter</th><th scope="col">Court</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
+                <tbody>
+                  {cases.map((caseItem) => (
+                    <tr key={caseItem.id}>
+                      <td><span className="font-mono text-xs text-[#718087]">{caseItem.case_number}</span><span className="mt-1 block font-semibold text-[#19343d]">{caseItem.title}</span></td>
+                      <td>{caseItem.court_name}</td>
+                      <td><CaseStatusBadge status={caseItem.procedural_status} /></td>
+                      <td><Link to={`/cases/${caseItem.id}`} className="text-xs font-semibold text-[#1d5c55] hover:underline">Open record →</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="px-6 py-9 text-center text-sm text-[#718087]">No case records are available.</p>}
+        </div>
+      </section>
     </div>
   );
 };

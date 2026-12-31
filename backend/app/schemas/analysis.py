@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import Optional, Any
+from pydantic import BaseModel, model_validator
+from typing import Literal, Optional, Any
 from datetime import datetime
 
 class AnalysisReportResponse(BaseModel):
@@ -25,6 +25,29 @@ class AnalysisReportResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class JudicialBriefReviewCreate(BaseModel):
+    decision: Literal["accept", "modify", "reject"]
+    notes: Optional[str] = None
+    reviewed_case: bool
+    reviewed_evidence: bool
+    reviewed_both_arguments: bool
+    reviewed_legal_sources: bool
+
+    @model_validator(mode="after")
+    def validate_judicial_review(self):
+        if not all((
+            self.reviewed_case,
+            self.reviewed_evidence,
+            self.reviewed_both_arguments,
+            self.reviewed_legal_sources,
+        )):
+            raise ValueError("Review the case, evidence, both parties' arguments, and legal sources before recording a decision.")
+        if self.decision in {"modify", "reject"} and not (self.notes or "").strip():
+            raise ValueError("A reason is required when modifying or rejecting the advisory brief.")
+        return self
+
 
 class GenerateAnalysisRequest(BaseModel):
     case_id: str

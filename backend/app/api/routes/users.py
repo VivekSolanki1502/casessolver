@@ -35,7 +35,7 @@ def verify_lawyer(
         resource_type="user",
         resource_id=lawyer.id,
         user=current_user,
-        details={"status": req.status, "lawyer_email": lawyer.email, "notes": req.notes}
+        details={"status": req.status},
     )
 
     return {"message": f"Lawyer verification status updated to '{req.status}'", "lawyer_id": lawyer.id, "is_verified": lawyer.is_verified}

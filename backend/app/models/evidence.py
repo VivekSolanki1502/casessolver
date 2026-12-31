@@ -18,7 +18,7 @@ class Evidence(Base):
     
     # Drafts vs formally submitted
     status = Column(String(30), default="formally_submitted") # 'draft', 'formally_submitted', 'admitted', 'rejected'
-    hash_verified = Column(Boolean, default=True)
+    hash_verified = Column(Boolean, default=False)
     evidence_tag = Column(String(50), nullable=True) # e.g. "Exhibit P-1", "Exhibit D-2"
     
     submitted_at = Column(DateTime, default=datetime.utcnow)

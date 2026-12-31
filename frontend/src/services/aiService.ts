@@ -31,6 +31,23 @@ export const aiService = {
     });
   },
 
+  reviewBrief: async (
+    caseId: string,
+    payload: {
+      decision: 'accept' | 'modify' | 'reject';
+      notes?: string;
+      reviewed_case: boolean;
+      reviewed_evidence: boolean;
+      reviewed_both_arguments: boolean;
+      reviewed_legal_sources: boolean;
+    },
+  ): Promise<{ id: string; report_id: string; case_id: string; decision: string; created_at: string }> => {
+    return apiRequest(`/judicial-briefs/${caseId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getEvidenceGraph: async (caseId: string): Promise<EvidenceGraphData> => {
     return apiRequest<EvidenceGraphData>(`/evidence-graph/${caseId}`);
   },

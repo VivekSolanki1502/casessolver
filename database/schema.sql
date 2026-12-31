@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS legal_sources (
     relevant_passage TEXT,
     claim_supported VARCHAR(255),
     source_url VARCHAR(500),
-    verification_status VARCHAR(50) DEFAULT 'verified',
+    verification_status VARCHAR(50) DEFAULT 'unverified',
     verification_notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -148,6 +148,20 @@ CREATE TABLE IF NOT EXISTS analysis_reports (
     generated_by VARCHAR(36) REFERENCES users(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS judicial_brief_reviews (
+    id VARCHAR(36) PRIMARY KEY,
+    report_id VARCHAR(36) NOT NULL REFERENCES analysis_reports(id) ON DELETE CASCADE,
+    case_id VARCHAR(36) NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    judge_id VARCHAR(36) NOT NULL REFERENCES users(id),
+    decision VARCHAR(20) NOT NULL,
+    notes TEXT,
+    reviewed_case BOOLEAN NOT NULL DEFAULT FALSE,
+    reviewed_evidence BOOLEAN NOT NULL DEFAULT FALSE,
+    reviewed_both_arguments BOOLEAN NOT NULL DEFAULT FALSE,
+    reviewed_legal_sources BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS judicial_orders (

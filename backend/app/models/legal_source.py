@@ -22,7 +22,7 @@ class LegalSource(Base):
     relevant_passage = Column(Text, nullable=True)
     claim_supported = Column(String(255), nullable=True)
     source_url = Column(String(500), nullable=True) # e.g. IndianKanoon or Supreme Court e-SCR link
-    verification_status = Column(String(50), default="verified") # 'verified', 'flagged_unverified', 'overruled', 'missing_context'
+    verification_status = Column(String(50), default="unverified") # Verification must be established against a recorded source.
     verification_notes = Column(Text, nullable=True)
     
     created_at = Column(DateTime, default=datetime.utcnow)

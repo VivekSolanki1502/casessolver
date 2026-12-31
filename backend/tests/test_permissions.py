@@ -1,9 +1,4 @@
-from fastapi.testclient import TestClient
-from backend.app.main import app
-
-client = TestClient(app)
-
-def test_idor_protection():
+def test_idor_protection(client):
     # 1. Create a private case as plaintiff
     plaintiff_login = client.post("/api/auth/demo-login/plaintiff")
     token_p = plaintiff_login.json()["access_token"]

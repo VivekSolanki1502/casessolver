@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/nyayaflow-banner.svg" alt="NyayaFlow — smarter case processing and human-led judicial decision support" width="100%">
 
-  <p><strong>A role-based case management and decision-support prototype for courts, legal professionals, and litigants.</strong></p>
+  <p><strong>An AI-assisted legal intelligence and judicial decision-support prototype for courts, counsel, and litigants.</strong></p>
 
   <p>
     <a href="https://github.com/VivekSolanki1502/casessolver/stargazers"><img src="https://img.shields.io/github/stars/VivekSolanki1502/casessolver?style=flat&color=14b8a6" alt="GitHub stars"></a>
@@ -24,23 +24,22 @@
 
 ## ⚖️ What is NyayaFlow?
 
-NyayaFlow brings case workflows, evidence, procedural checks, and legal research into one web application. It includes separate experiences for litigants, counsel, judges, court staff, and administrators, backed by a REST API and a local demo dataset.
+NyayaFlow is an AI-powered legal intelligence and judicial case-solving ecosystem. This repository contains an evolving prototype that connects case workflows, evidence, legal references, and judicial advisory tools. It is not a production court system or a replacement for legal counsel.
 
 > **Human-led by design:** AI-generated material is decision support only. It does not decide cases, determine liability, or replace a judge's independent assessment.
 
-## ✨ What you can explore
+## ✨ Six product components
 
-| Area | What it does |
+| Component | Current prototype |
 | --- | --- |
-| **Case workspace** | Create and review case records, procedural status, parties, hearings, and timelines. |
-| **Evidence management** | Upload and organize documents, review exhibits, and inspect evidence relationships. |
-| **Evidence graph** | Explore linked claims and evidence, including potential contradictions and corroboration. |
-| **Case readiness** | Review procedural checklist items and potential filing gaps before a hearing. |
-| **Judicial advisory brief** | Generate a structured summary of the case materials for human review. |
-| **Legal research** | Inspect citation-verification results and plain-language legal glossary entries. |
-| **Related cases** | Surface possible connections between cases for further review. |
-| **Notifications and audit** | Inspect the email outbox, notification status, and audit events. |
-| **Multiple roles and languages** | Explore role-specific workspaces and English, Hindi, and Gujarati interface text. |
+| **Legal Guidance Studio** | Public legal library provides a small local reference index and glossary. Issue-specific guidance, fact-gap analysis, next-step guidance, and lawyer research mode remain incomplete. |
+| **Seven-Agent AI System** | A central orchestrator coordinates seven specialist roles when Gemini is configured; otherwise agents report as not run and a source-grounded record summary is used. |
+| **Evidence Intelligence Graph** | Links case records, parties, claims, documents, evidence, hearings, legal references, judgments, and advisory findings. New evidence or documents can flag prior findings for reassessment. |
+| **Case Management** | Role- and case-specific workflows cover litigants, lawyers, judges, court staff, and administrators, with case, evidence, and document permissions. |
+| **Judicial Brief Workspace** | Court personnel can review a structured advisory brief. The assigned judge records review separately; a final judgment is a separate judge-authored record. |
+| **Indian Legal Knowledge Base** | A small local citation index links selected public sources and labels matches as partially verified. Live retrieval from India Code, courts, and e-Gazette is not implemented. |
+
+The app also includes readiness checks, related-case exploration, notifications, audit logs, and English/Hindi/Gujarati interface text. Feature availability varies by role and deployment configuration.
 
 ## 🧰 Technology
 
@@ -141,6 +140,7 @@ python -m pytest backend/tests
 ## 📚 Documentation
 
 - [Architecture and feature overview](docs/ARCHITECTURE.md)
+- [Six-component product alignment and remaining work](NYAYAFLOW_PRODUCT_ALIGNMENT_REPORT.md)
 - [API endpoints and authentication](docs/API_DOCUMENTATION.md)
 - [Email configuration and test mode](docs/EMAIL_SETUP.md)
 
@@ -163,7 +163,7 @@ python -m pytest backend/tests
 
 ## 🔐 Safety and scope
 
-NyayaFlow is a **development and evaluation prototype**, not a production court service or a source of legal advice. AI summaries and citation checks may be incomplete or incorrect; independently verify legal authorities and all generated content. Use only fictional or otherwise non-sensitive information when trying the demo. Do not upload real case files, personal data, or privileged material to an unreviewed deployment.
+NyayaFlow is a **development and evaluation prototype**, not a production court service or a source of legal advice. AI is decision support only: it must not issue a legally binding judgment. An authorized judge must independently examine the record and arguments, review or reject AI analysis, and author the final decision. AI summaries and citation checks may be incomplete or incorrect; local index matches are not live-verified. Independently verify legal authorities and all generated content. Use only fictional or otherwise non-sensitive information when trying the demo. Do not upload real case files, personal data, or privileged material to an unreviewed deployment.
 
 The example `SECRET_KEY` is for local setup only. Configure secrets, access controls, storage, email, and deployment security before exposing an instance to a network.
 

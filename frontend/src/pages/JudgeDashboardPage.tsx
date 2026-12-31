@@ -1,93 +1,90 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Gavel, ShieldCheck, FileText, ArrowRight, Clock, Award, BookOpen } from 'lucide-react';
+import { ArrowRight, Gavel } from 'lucide-react';
 import { caseService } from '../services/caseService';
-import { aiService } from '../services/aiService';
 import { Case } from '../types';
 import { CaseStatusBadge } from '../components/cases/CaseStatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { ErrorMessage } from '../components/common/ErrorMessage';
 
 export const JudgeDashboardPage: React.FC = () => {
   const [cases, setCases] = useState<Case[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchCases = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setCases(await caseService.getCases());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load the judicial docket.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchCases = async () => {
-      try {
-        const data = await caseService.getCases();
-        setCases(data);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCases();
+    void fetchCases();
   }, []);
 
   return (
-    <div className="space-y-6">
-      
-      {/* Judicial Bench Header */}
-      <div className="bg-gradient-to-r from-purple-950 via-slate-900 to-slate-900 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-900/60 text-purple-300 text-xs font-bold mb-2 border border-purple-800">
-          <Gavel className="w-3.5 h-3.5" />
-          <span>Judicial Bench Workspace &bull; Hon'ble Presiding Judge</span>
+    <div className="space-y-8">
+      <header className="flex flex-col gap-5 border-b border-[#dedfd9] pb-6 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p className="nf-kicker inline-flex items-center gap-2"><Gavel className="h-4 w-4" /> Judicial workspace</p>
+          <h1 className="nf-page-title mt-2">Cause list</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Examine each docket, both parties’ submissions, and the evidence record. Advisory analysis is separate from the judge-authored order.
+          </p>
         </div>
-        <h1 className="text-2xl font-black">
-          Commercial Division Judicial Docket
-        </h1>
-        <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-          Authorized workspace for examining documentary records, reviewing balanced advisory briefs, recording directions, and pronouncing certified orders.
-        </p>
-      </div>
+        <p className="text-sm text-[#637178]"><strong className="text-xl text-[#19343d]">{cases.length}</strong> matters available</p>
+      </header>
 
-      {/* Bench Cases Docket */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div>
-            <h2 className="font-bold text-base text-slate-900">Cases Scheduled for Determination</h2>
-            <p className="text-xs text-slate-500">Matters pending judicial directions or final decree</p>
-          </div>
-          <span className="text-xs font-bold bg-purple-50 text-purple-700 px-3 py-1 rounded-full border border-purple-200">
-            {cases.length} Matters on Cause List
-          </span>
+      {error && <ErrorMessage message={error} onRetry={() => { void fetchCases(); }} />}
+
+      <section aria-labelledby="cause-list-heading">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 id="cause-list-heading" className="font-editorial text-2xl text-[#19343d]">Matters for review</h2>
+          <span className="text-xs text-[#718087]">Records visible to this judicial account</span>
         </div>
-
-        {loading ? (
-          <LoadingSpinner message="Loading judicial cause list..." size="md" />
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {cases.map((c) => (
-              <div key={c.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-purple-900 border border-slate-200">
-                      {c.case_number}
-                    </span>
-                    <h3 className="font-bold text-sm text-slate-900">{c.title}</h3>
-                  </div>
-                  <p className="text-xs text-slate-500 line-clamp-1">{c.description}</p>
-                  <div className="flex items-center gap-4 text-xs text-slate-400 pt-1">
-                    <span>{c.court_name}</span>
-                    <span>&bull;</span>
-                    <span>Filed: {new Date(c.filing_date).toLocaleDateString()}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  <CaseStatusBadge status={c.procedural_status} />
-                  <Link
-                    to={`/cases/${c.id}`}
-                    className="px-3.5 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-600 text-white font-semibold text-xs transition flex items-center gap-1 shadow-xs"
-                  >
-                    Open Docket <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
+        <div className="overflow-hidden rounded-md border border-[#dedfd9] bg-[#fffefa]">
+          {loading ? (
+            <div className="p-10"><LoadingSpinner message="Loading judicial docket…" size="md" /></div>
+          ) : cases.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="nf-table min-w-[720px]">
+                <thead>
+                  <tr><th scope="col">Matter</th><th scope="col">Court / filed</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Open docket</span></th></tr>
+                </thead>
+                <tbody>
+                  {cases.map((caseItem) => (
+                    <tr key={caseItem.id}>
+                      <td>
+                        <span className="font-mono text-xs text-[#718087]">{caseItem.case_number}</span>
+                        <Link to={`/cases/${caseItem.id}`} className="mt-1 block font-semibold text-[#19343d] hover:text-[#1d5c55]">{caseItem.title}</Link>
+                        <p className="mt-1 max-w-xl text-xs leading-5 text-[#718087]">{caseItem.description}</p>
+                      </td>
+                      <td>
+                        <span className="block">{caseItem.court_name}</span>
+                        <span className="mt-1 block text-xs text-[#718087]">Filed {new Date(caseItem.filing_date).toLocaleDateString()}</span>
+                      </td>
+                      <td><CaseStatusBadge status={caseItem.procedural_status} /></td>
+                      <td>
+                        <Link to={`/cases/${caseItem.id}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#cfd5d0] px-3 text-xs font-semibold text-[#1d5c55] hover:bg-[#e8efeb]">
+                          Review docket <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="px-6 py-12 text-center text-sm text-[#718087]">No matters are currently available to this account.</p>
+          )}
+        </div>
+      </section>
     </div>
   );
 };

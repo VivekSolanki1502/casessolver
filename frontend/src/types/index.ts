@@ -126,11 +126,59 @@ export interface JudicialBrief {
   evidence_matrix: Array<{ item: string; source: string; supports_plaintiff: boolean; supports_defendant: boolean; notes: string }>;
   timeline_events: TimelineEvent[];
   missing_facts: string[];
-  citations: Array<{ title: string; citation: string; court: string; authority: string; principle: string }>;
+  citations: Array<{
+    title: string;
+    citation: string;
+    court: string;
+    authority: string;
+    principle: string;
+    source_url?: string | null;
+    verification_status: string;
+    is_verified: boolean;
+  }>;
   counterarguments: Array<{ perspective: string; argument: string }>;
   procedural_issues: string[];
   judge_questions: string[];
-  confidence_caveats: { overall_confidence: string; caveats: string[] };
+  confidence_caveats: {
+    overall_confidence: string;
+    ai_status?: string;
+    caveats: string[];
+    agent_workflow?: {
+      coordinator: string;
+      status: string;
+      agents: Array<{
+        name: string;
+        status: string;
+        model?: string;
+        findings?: Record<string, unknown>;
+        error?: string | null;
+      }>;
+    };
+    source_changes?: Array<{
+      source_type: string;
+      source_id: string;
+      changed_at: string;
+      potentially_affected_sections: string[];
+      status: string;
+    }>;
+    reassessment_history?: Array<{
+      source_type: string;
+      source_id: string;
+      changed_at: string;
+      potentially_affected_sections: string[];
+      status: string;
+    }>;
+  };
+  judicial_review?: {
+    decision: 'accept' | 'modify' | 'reject';
+    reviewed_case: boolean;
+    reviewed_evidence: boolean;
+    reviewed_both_arguments: boolean;
+    reviewed_legal_sources: boolean;
+    notes?: string | null;
+    reviewer_id: string;
+    created_at: string;
+  } | null;
   status: string;
   model_version: string;
   created_at: string;
@@ -157,7 +205,7 @@ export interface NotificationItem {
   event_type: string;
   subject: string;
   body_html: string;
-  delivery_status: 'queued' | 'sent' | 'delivered' | 'failed';
+  delivery_status: 'queued' | 'sent' | 'delivered' | 'test_mode' | 'failed';
   retry_count: number;
   error_message?: string;
   sent_at: string;
@@ -189,12 +237,20 @@ export interface GraphNode {
   category?: string;
   party?: string;
   hash_verified?: boolean;
+  status?: string;
+  source_url?: string;
+  verification_status?: string;
+  authority_type?: string;
+  model_version?: string;
+  order_type?: string;
+  judge_id?: string;
+  recorded_at?: string | null;
 }
 
 export interface GraphLink {
   source: string;
   target: string;
-  type: 'supports' | 'contradicts' | 'relates_to';
+  type: 'supports' | 'contradicts' | 'relates_to' | 'needs_reassessment';
   label: string;
   color?: string;
   confidence?: number;
@@ -206,6 +262,7 @@ export interface EvidenceGraphData {
   case_number: string;
   nodes: GraphNode[];
   links: GraphLink[];
+  timeline?: TimelineEvent[];
   statistics: {
     total_nodes: number;
     total_links: number;

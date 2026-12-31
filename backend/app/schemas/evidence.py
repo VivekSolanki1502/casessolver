@@ -1,19 +1,23 @@
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, ConfigDict
+from typing import Literal, Optional
 from datetime import datetime
 from backend.app.schemas.document import DocumentResponse
+
 
 class EvidenceCreate(BaseModel):
     case_id: str
     document_id: Optional[str] = None
-    party_type: str # 'plaintiff' or 'defendant'
+    party_type: Literal["plaintiff", "defendant"]
     title: str
     description: Optional[str] = None
-    category: str = "Documentary" # 'Documentary', 'Electronic', 'Testimonial', 'Physical'
-    status: str = "formally_submitted" # 'draft' or 'formally_submitted'
+    category: Literal["Documentary", "Electronic", "Testimonial", "Physical"] = "Documentary"
+    status: Literal["draft", "formally_submitted"] = "formally_submitted"
     evidence_tag: Optional[str] = None
 
+
 class EvidenceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     case_id: str
     document_id: Optional[str] = None
@@ -29,10 +33,8 @@ class EvidenceResponse(BaseModel):
     created_at: datetime
     document: Optional[DocumentResponse] = None
 
-    class Config:
-        from_attributes = True
 
 class EvidenceVerifyRequest(BaseModel):
     evidence_id: str
-    action: str # 'admit' or 'reject'
+    action: Literal["admit", "reject"]
     notes: Optional[str] = None

@@ -27,9 +27,10 @@ export const EvidencePage: React.FC = () => {
         setCases(cList);
         if (cList.length > 0) {
           setSelectedCaseId(cList[0].id);
-        }
-      } catch (err: any) {
-        setError(err.message || 'Failed to fetch cases.');
+        } else setLoading(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch cases.');
+        setLoading(false);
       }
     };
     fetchCases();
@@ -42,8 +43,8 @@ export const EvidencePage: React.FC = () => {
     try {
       const items = await evidenceService.getCaseEvidence(caseId);
       setEvidenceItems(items);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch evidence.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch evidence.');
     } finally {
       setLoading(false);
     }
@@ -59,35 +60,26 @@ export const EvidencePage: React.FC = () => {
     <div className="space-y-6">
       
       {/* Page Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <header className="flex flex-col gap-5 border-b border-[#dedfd9] pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-xs font-bold mb-2 border border-teal-200">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Cryptographic Chain of Custody</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900">
-            Evidence Vault & Exhibit Locker
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-            Two-sided evidence submission repository with mandatory SHA-256 integrity checksums, optical text extraction, and exhibit classification.
+          <p className="nf-kicker inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Case evidence</p>
+          <h1 className="nf-page-title mt-2">Evidence records</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Review and submit case materials with file-integrity checks and document processing where available. A checksum alone does not establish authenticity, admissibility, or chain of custody.
           </p>
         </div>
 
-        {/* Case Selector Dropdown */}
-        <div className="flex items-center gap-2">
+        <label className="min-w-0 md:w-[360px]">
+          <span className="mb-1 block text-xs font-semibold text-[#637178]">Select a case</span>
           <select
             value={selectedCaseId}
             onChange={(e) => setSelectedCaseId(e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+            className="min-h-11 w-full rounded-md border border-[#cfd5d0] bg-[#fffefa] px-3 text-sm"
           >
-            {cases.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.case_number} &bull; {c.title.slice(0, 35)}...
-              </option>
-            ))}
+            {cases.map((c) => <option key={c.id} value={c.id}>{c.case_number} · {c.title}</option>)}
           </select>
-        </div>
-      </div>
+        </label>
+      </header>
 
       {error && <ErrorMessage message={error} onRetry={() => fetchEvidence(selectedCaseId)} />}
 

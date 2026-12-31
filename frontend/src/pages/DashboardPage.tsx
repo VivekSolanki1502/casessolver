@@ -1,19 +1,29 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PlusCircle, Search, Filter, ShieldCheck, Scale, ArrowRight, Share2, FileCheck2, BookOpen } from 'lucide-react';
+import { ArrowRight, BookOpen, FilePlus2, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { caseService } from '../services/caseService';
 import { emailService } from '../services/emailService';
 import { Case, NotificationItem } from '../types';
-import { StatsCards } from '../components/dashboard/StatsCards';
-import { RecentCases } from '../components/dashboard/RecentCases';
-import { NotificationsPanel } from '../components/dashboard/NotificationsPanel';
-import { CaseCard } from '../components/cases/CaseCard';
+import { CaseStatusBadge } from '../components/cases/CaseStatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ErrorMessage } from '../components/common/ErrorMessage';
+import { JudgeDashboardPage } from './JudgeDashboardPage';
+import { LawyerDashboardPage } from './LawyerDashboardPage';
+import { CourtStaffDashboardPage } from './CourtStaffDashboardPage';
 
-export const DashboardPage: React.FC = () => {
+const roleHeadings: Record<string, string> = {
+  judge: 'Judicial docket',
+  plaintiff: 'Your casework',
+  defendant: 'Your casework',
+  plaintiff_lawyer: 'Counsel matters',
+  defendant_lawyer: 'Counsel matters',
+  court_staff: 'Registry workspace',
+  admin: 'Case repository',
+};
+
+const CaseworkDashboardPage: React.FC = () => {
   const { user } = useAuth();
   const { t } = useLanguage();
   const [cases, setCases] = useState<Case[]>([]);
@@ -22,142 +32,198 @@ export const DashboardPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [casesData, notifsData] = await Promise.all([
-        caseService.getCases({ search: search || undefined, category: categoryFilter || undefined }),
-        emailService.getNotifications().catch(() => []),
-      ]);
-      setCases(casesData);
-      setNotifications(notifsData);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch dashboard records.');
-    } finally {
-      setLoading(false);
+    setNotificationError(null);
+    const [caseResult, notificationResult] = await Promise.allSettled([
+      caseService.getCases({ search: search || undefined, category: categoryFilter || undefined }),
+      emailService.getNotifications(),
+    ]);
+
+    if (caseResult.status === 'fulfilled') {
+      setCases(caseResult.value);
+    } else {
+      setCases([]);
+      setError(caseResult.reason instanceof Error ? caseResult.reason.message : 'Failed to load case records.');
     }
-  };
+
+    if (notificationResult.status === 'fulfilled') {
+      setNotifications(notificationResult.value);
+    } else {
+      setNotifications([]);
+      setNotificationError(notificationResult.reason instanceof Error ? notificationResult.reason.message : 'Failed to load notifications.');
+    }
+    setLoading(false);
+  }, [categoryFilter, search]);
 
   useEffect(() => {
-    fetchDashboardData();
-  }, [search, categoryFilter, user?.role]);
+    void fetchDashboardData();
+  }, [fetchDashboardData, user?.role]);
 
-  if (loading && cases.length === 0) {
-    return <LoadingSpinner message="Loading judicial case repository..." size="lg" />;
-  }
-
-  const underReviewCount = cases.filter((c) => c.procedural_status === 'Under Judicial Review').length;
-  const totalEvidence = cases.reduce((acc, c) => acc + (c.evidence_items?.length || 0), 0) || 8;
-  const avgReadiness = cases.length > 0 ? Math.round(cases.reduce((acc, c) => acc + (c.readiness_score || 75), 0) / cases.length) : 85;
+  const roleLabel = user?.role.replaceAll('_', ' ') || 'workspace';
+  const canCreateCase = ['plaintiff', 'plaintiff_lawyer', 'court_staff', 'admin'].includes(user?.role || '');
+  const underReviewCount = cases.filter((item) => item.procedural_status === 'Under Judicial Review').length;
 
   return (
-    <div className="space-y-6">
-      
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="nf-page space-y-7">
+      <header className="flex flex-col gap-5 border-b border-[#dedfd9] pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800 text-teal-400 text-xs font-semibold mb-2 border border-slate-700">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Preserving Judicial Authority & Multi-Party Integrity</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-black">
-            Welcome, {user?.full_name}
-          </h1>
-          <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-            Active workspace: <strong className="capitalize text-white">{user?.role.replace('_', ' ')}</strong>. 
-            All submissions and evidentiary transactions are recorded with immutable audit logs.
+          <p className="nf-kicker">{roleLabel} workspace</p>
+          <h1 className="nf-page-title mt-2">{roleHeadings[user?.role || ''] || 'Case workspace'}</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Welcome, {user?.full_name}. Review matters and actions available to your account.
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {['plaintiff', 'plaintiff_lawyer', 'court_staff', 'admin'].includes(user?.role || '') && (
-            <Link
-              to="/create-case"
-              className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow-sm flex items-center gap-2"
-            >
-              <PlusCircle className="w-4 h-4" /> {t.createCase}
+        <div className="flex flex-wrap gap-2">
+          {canCreateCase && (
+            <Link to="/create-case" className="nf-button-primary">
+              <FilePlus2 className="h-4 w-4" /> {t.createCase}
             </Link>
           )}
-          <Link
-            to="/evidence"
-            className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs transition border border-slate-600"
-          >
-            {t.evidence}
+          <Link to="/legal-research" className="nf-button-secondary">
+            <BookOpen className="h-4 w-4" /> Legal resources
           </Link>
         </div>
+      </header>
+
+      <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 border-b border-[#dedfd9] pb-5">
+        <p className="text-sm text-[#52656c]"><strong className="text-lg text-[#19343d]">{cases.length}</strong> matters in this view</p>
+        <p className="text-sm text-[#52656c]"><strong className="text-lg text-[#19343d]">{underReviewCount}</strong> under judicial review</p>
+        <p className="text-xs text-[#718087]">AI analysis is advisory; judicial decisions remain with the authorized judge.</p>
       </div>
 
-      {error && <ErrorMessage message={error} onRetry={fetchDashboardData} />}
+      {error && <ErrorMessage message={error} onRetry={() => { void fetchDashboardData(); }} />}
 
-      {/* Stats Cards */}
-      <StatsCards
-        totalCases={cases.length}
-        underReviewCount={underReviewCount}
-        totalEvidence={totalEvidence}
-        avgReadiness={avgReadiness}
-      />
-
-      {/* Search and Quick Filters */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-          <input
-            type="text"
-            placeholder={t.searchCases}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 w-full sm:w-auto"
-          >
-            <option value="">All Categories</option>
-            <option value="Commercial Dispute">Commercial Dispute</option>
-            <option value="Civil Property">Civil Property</option>
-            <option value="Criminal Revision">Criminal Revision</option>
-            <option value="Constitutional / Writ">Constitutional / Writ</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Main Cases Grid */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-bold text-slate-900">
-            Assigned Case Dockets ({cases.length})
-          </h2>
-          <span className="text-xs text-slate-400">
-            Showing records permitted for {user?.role.replace('_', ' ')}
-          </span>
-        </div>
-
-        {cases.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {cases.map((c) => (
-              <CaseCard key={c.id} caseItem={c} />
-            ))}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <section aria-labelledby="casework-heading">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="nf-kicker">Casework</p>
+              <h2 id="casework-heading" className="mt-1 font-editorial text-2xl text-[#19343d]">Matters available to you</h2>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <label className="relative block">
+                <span className="sr-only">Search cases</span>
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#879198]" />
+                <input
+                  type="search"
+                  placeholder={t.searchCases}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="min-h-[40px] w-full rounded-md border border-[#cfd5d0] bg-[#fffefa] py-2 pl-9 pr-3 text-sm sm:w-56"
+                />
+              </label>
+              <label>
+                <span className="sr-only">Filter by category</span>
+                <select
+                  value={categoryFilter}
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  className="min-h-[40px] w-full rounded-md border border-[#cfd5d0] bg-[#fffefa] px-3 py-2 text-sm sm:w-52"
+                >
+                  <option value="">All categories</option>
+                  <option value="Commercial Dispute">Commercial dispute</option>
+                  <option value="Civil Property">Civil property</option>
+                  <option value="Criminal Revision">Criminal revision</option>
+                  <option value="Constitutional / Writ">Constitutional / writ</option>
+                </select>
+              </label>
+            </div>
           </div>
-        ) : (
-          <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400 text-sm">
-            No case dockets match your search query.
+
+          <div className="overflow-hidden rounded-md border border-[#dedfd9] bg-[#fffefa]">
+            {loading ? (
+              <div className="p-10"><LoadingSpinner message="Loading case records…" size="md" /></div>
+            ) : cases.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="nf-table min-w-[700px]">
+                  <thead>
+                    <tr>
+                      <th scope="col">Matter</th>
+                      <th scope="col">Court</th>
+                      <th scope="col">Filed</th>
+                      <th scope="col">Status</th>
+                      <th scope="col"><span className="sr-only">Open</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cases.map((caseItem) => (
+                      <tr key={caseItem.id}>
+                        <td>
+                          <Link to={`/cases/${caseItem.id}`} className="font-semibold text-[#19343d] hover:text-[#1d5c55]">
+                            {caseItem.title}
+                          </Link>
+                          <span className="mt-1 block font-mono text-xs text-[#718087]">{caseItem.case_number}</span>
+                        </td>
+                        <td>
+                          <span className="block">{caseItem.court_name}</span>
+                          <span className="mt-1 block text-xs text-[#718087]">{caseItem.category}</span>
+                        </td>
+                        <td>{new Date(caseItem.filing_date).toLocaleDateString()}</td>
+                        <td><CaseStatusBadge status={caseItem.procedural_status} /></td>
+                        <td>
+                          <Link to={`/cases/${caseItem.id}`} aria-label={`Open ${caseItem.case_number}`} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-[#28766d] hover:bg-[#e8efeb]">
+                            <ArrowRight className="h-4 w-4" />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="px-6 py-12 text-center">
+                <h3 className="font-editorial text-xl text-[#19343d]">No matching matters</h3>
+                <p className="mt-1 text-sm text-[#637178]">Try a different search or category filter.</p>
+                {canCreateCase && (
+                  <Link to="/create-case" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#1d5c55] hover:underline">
+                    Start a case filing <ArrowRight className="h-4 w-4" />
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+          <p className="mt-2 text-xs text-[#718087]">Showing records permitted for {roleLabel}. Case access is controlled by role and case assignment.</p>
+        </section>
 
-      {/* Recent Activity and Outbox Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RecentCases cases={cases} />
-        <NotificationsPanel notifications={notifications} />
+        <aside className="border-t border-[#dedfd9] pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <div>
+              <p className="nf-kicker">Updates</p>
+              <h2 className="mt-1 font-editorial text-2xl text-[#19343d]">Recent notices</h2>
+            </div>
+            <Link to="/notifications" className="text-xs font-semibold text-[#1d5c55] hover:underline">View all</Link>
+          </div>
+          {notificationError ? (
+            <p role="alert" className="mt-4 text-sm leading-6 text-rose-700">{notificationError}</p>
+          ) : notifications.length > 0 ? (
+            <ul className="mt-4 divide-y divide-[#e5e6e0] border-y border-[#e5e6e0]">
+              {notifications.slice(0, 5).map((item) => (
+                <li key={item.id} className="py-3.5">
+                  <p className="text-sm font-semibold leading-5 text-[#354c54]">{item.subject}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#718087]">
+                    <span className="capitalize">{item.delivery_status.replaceAll('_', ' ')}</span>
+                    <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString()}</time>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 border-y border-[#e5e6e0] py-5 text-sm leading-6 text-[#718087]">No recent notices are available.</p>
+          )}
+          <p className="mt-3 text-xs leading-5 text-[#879198]">Notification records reflect the current workspace account.</p>
+        </aside>
       </div>
-
     </div>
   );
+};
+
+export const DashboardPage: React.FC = () => {
+  const { user } = useAuth();
+  if (user?.role === 'judge') return <JudgeDashboardPage />;
+  if (user?.role === 'plaintiff_lawyer' || user?.role === 'defendant_lawyer') return <LawyerDashboardPage />;
+  if (user?.role === 'court_staff') return <CourtStaffDashboardPage />;
+  return <CaseworkDashboardPage />;
 };

@@ -1,30 +1,52 @@
 from typing import List, Dict, Any
 
+
 class EvidenceAnalyzer:
     @staticmethod
-    def analyze_contradictions(plaintiff_claims: List[str], defendant_claims: List[str], evidence_items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def analyze_contradictions(
+        plaintiff_claims: List[str],
+        defendant_claims: List[str],
+        evidence_items: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
         """
-        Cross-examines plaintiff submissions against defendant counterarguments.
-        Identifies potential contradictions, evidentiary gaps, and corroborations.
+        Reports evidentiary balance and potential gaps strictly from submitted records.
+        Does NOT fabricate factual contradictions or judicial recommendations.
         """
-        contradictions = [
-            {
-                "issue": "Performance Milestone Completion Date",
-                "plaintiff_assertion": "Defendant completely abandoned delivery post June 1, 2025.",
-                "plaintiff_proof": "Exhibit P-2 (Audit Log of Non-Access)",
-                "defendant_assertion": "Work was delivered in sandbox environment on June 18, 2025 with sign-off requested.",
-                "defendant_proof": "Exhibit D-2 (Server Access Logs & Email Exchange)",
-                "status": "Direct Factual Contradiction",
-                "recommendation_for_judge": "Direct production of verified git commit logs and third-party cloud audit trail under Section 65B Indian Evidence Act / BSA."
-            },
-            {
-                "issue": "Pre-litigation Mediation Clause Compliance",
-                "plaintiff_assertion": "Urgent interim relief required under Section 12A of Commercial Courts Act; mediation exempt.",
-                "plaintiff_proof": "Plaint para 18",
-                "defendant_assertion": "Mandatory pre-institution mediation bypassed without demonstrative urgency.",
-                "defendant_proof": "Written Statement para 4 citing Patil Automation (SC 2022)",
-                "status": "Procedural Question of Law",
-                "recommendation_for_judge": "Evaluate if urgent interim relief prayer satisfies Patil Automation criteria."
-            }
-        ]
-        return contradictions
+        findings: List[Dict[str, Any]] = []
+        p_ev = [e for e in (evidence_items or []) if e.get("party_type") == "plaintiff"]
+        d_ev = [e for e in (evidence_items or []) if e.get("party_type") == "defendant"]
+
+        if p_ev and not d_ev:
+            findings.append({
+                "issue": "One-Sided Evidentiary Record",
+                "plaintiff_assertion": f"{len(p_ev)} plaintiff evidence item(s) recorded.",
+                "plaintiff_proof": ", ".join([e.get("evidence_tag") or e.get("title", "Item") for e in p_ev[:5]]),
+                "defendant_assertion": "Insufficient verified information available.",
+                "defendant_proof": "No defendant evidence submitted on record.",
+                "status": "Pending Opposing Submission",
+                "recommendation_for_judge": "Await defendant response/evidence before weighing disputed facts.",
+            })
+        elif d_ev and not p_ev:
+            findings.append({
+                "issue": "Missing Plaintiff Documentary Proof",
+                "plaintiff_assertion": "Insufficient verified information available.",
+                "plaintiff_proof": "No plaintiff evidence submitted on record.",
+                "defendant_assertion": f"{len(d_ev)} defendant evidence item(s) recorded.",
+                "defendant_proof": ", ".join([e.get("evidence_tag") or e.get("title", "Item") for e in d_ev[:5]]),
+                "status": "Pending Plaintiff Submission",
+                "recommendation_for_judge": "Verify whether plaintiff intends to file supporting documentary evidence.",
+            })
+
+        unverified_hash = [e for e in (evidence_items or []) if not e.get("hash_verified")]
+        if unverified_hash:
+            findings.append({
+                "issue": "Evidence Integrity Check Incomplete",
+                "plaintiff_assertion": f"{len(unverified_hash)} exhibit(s) lack verified SHA-256 document linkage.",
+                "plaintiff_proof": ", ".join([e.get("evidence_tag") or e.get("title", "Item") for e in unverified_hash[:5]]),
+                "defendant_assertion": "N/A",
+                "defendant_proof": "N/A",
+                "status": "Integrity Verification Required",
+                "recommendation_for_judge": "Direct registry scrutiny of original document files and checksums.",
+            })
+
+        return findings

@@ -17,6 +17,25 @@ export interface LegalSourceVerification {
   };
 }
 
+export interface LegalReferenceSource {
+  title: string;
+  citation: string;
+  court: string;
+  jurisdiction: string;
+  year: number;
+  authority_type: string;
+  relevant_passage: string;
+  source_url: string;
+  verification_status: string;
+  verification_method: string;
+  is_verified: boolean;
+}
+
+export interface LegalReferenceIndex {
+  verification_scope: string;
+  sources: LegalReferenceSource[];
+}
+
 export interface ConnectedCasesResponse {
   target_case_id: string;
   target_case_number: string;
@@ -38,6 +57,10 @@ export interface ConnectedCasesResponse {
 }
 
 export const legalResearchService = {
+  getReferenceIndex: async (): Promise<LegalReferenceIndex> => {
+    return apiRequest<LegalReferenceIndex>('/legal-research/index');
+  },
+
   verifyCitation: async (query: string): Promise<LegalSourceVerification> => {
     return apiRequest<LegalSourceVerification>(`/legal-research/verify?query=${encodeURIComponent(query)}`);
   },

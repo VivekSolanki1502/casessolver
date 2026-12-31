@@ -1,9 +1,4 @@
-from fastapi.testclient import TestClient
-from backend.app.main import app
-
-client = TestClient(app)
-
-def test_create_and_fetch_case():
+def test_create_and_fetch_case(client):
     # Login as plaintiff
     login_resp = client.post("/api/auth/demo-login/plaintiff")
     assert login_resp.status_code == 200

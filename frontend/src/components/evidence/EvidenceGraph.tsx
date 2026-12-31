@@ -40,53 +40,52 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
     }
   });
 
+  const filterOptions = [
+    { value: 'all', label: `All (${nodes.length})` },
+    { value: 'claim', label: 'Claims' },
+    { value: 'party', label: 'Parties' },
+    { value: 'document', label: 'Documents' },
+    { value: 'evidence', label: 'Evidence' },
+    { value: 'event', label: 'Events' },
+    { value: 'legal_source', label: 'Legal sources' },
+    { value: 'ai_finding', label: 'AI findings' },
+    { value: 'judgment', label: 'Judgments' },
+  ];
+
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       {/* Header and stats */}
-      <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+      <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-[#fafaf6]">
         <div>
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-sky-600" />
-            <h3 className="font-bold text-sm text-slate-900">Interactive Evidence Relationship Graph</h3>
+            <h3 className="font-bold text-sm text-slate-900">Case Intelligence Relationship Graph</h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Cross-verifiable semantic links connecting claims, documentary exhibits, witnesses, and identified contradictions.
+            Case records, parties, claims, documents, evidence, legal sources, court events, judgments, and unverified AI findings.
           </p>
         </div>
 
         {/* Node Filter */}
-        <div className="flex items-center gap-1.5 bg-slate-200 p-1 rounded-lg text-xs font-medium">
-          <button
-            onClick={() => setFilterType('all')}
-            className={`px-2.5 py-1 rounded transition ${filterType === 'all' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600'}`}
-          >
-            All Entities ({nodes.length})
-          </button>
-          <button
-            onClick={() => setFilterType('claim')}
-            className={`px-2.5 py-1 rounded transition ${filterType === 'claim' ? 'bg-sky-600 text-white shadow-xs font-semibold' : 'text-slate-600'}`}
-          >
-            Claims
-          </button>
-          <button
-            onClick={() => setFilterType('evidence')}
-            className={`px-2.5 py-1 rounded transition ${filterType === 'evidence' ? 'bg-emerald-600 text-white shadow-xs font-semibold' : 'text-slate-600'}`}
-          >
-            Exhibits
-          </button>
-          <button
-            onClick={() => setFilterType('witness')}
-            className={`px-2.5 py-1 rounded transition ${filterType === 'witness' ? 'bg-purple-600 text-white shadow-xs font-semibold' : 'text-slate-600'}`}
-          >
-            Witnesses
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-200 p-1 rounded-lg text-xs font-medium">
+          {filterOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={filterType === option.value}
+              onClick={() => setFilterType(option.value)}
+              className={`px-2.5 py-1 rounded transition ${filterType === option.value ? 'bg-sky-700 text-white shadow-xs font-semibold' : 'text-slate-600'}`}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3">
         {/* SVG Interactive Canvas */}
-        <div className="lg:col-span-2 p-4 flex items-center justify-center bg-slate-950 relative min-h-[460px]">
-          <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full max-h-[460px]">
+        <div className="lg:col-span-2 flex min-w-0 flex-col items-center justify-center bg-[#eef0ec] p-3 sm:p-4">
+          <svg role="group" aria-label="Interactive evidence relationship diagram" viewBox={`0 0 ${width} ${height}`} className="block h-auto max-h-[480px] w-full">
             {/* Draw Links */}
             {links.map((link, idx) => {
               const src = nodeCoords[link.source];
@@ -94,7 +93,8 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
               if (!src || !tgt) return null;
 
               const isContradiction = link.type === 'contradicts';
-              const strokeColor = isContradiction ? '#ef4444' : link.type === 'supports' ? '#10b981' : '#64748b';
+              const isReassessment = link.type === 'needs_reassessment';
+              const strokeColor = isContradiction ? '#a14e49' : isReassessment ? '#a06f32' : link.type === 'supports' ? '#4d7259' : '#74838b';
 
               return (
                 <g key={`link-${idx}`}>
@@ -105,14 +105,14 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
                     y2={tgt.y}
                     stroke={strokeColor}
                     strokeWidth={isContradiction ? 2.5 : 1.5}
-                    strokeDasharray={isContradiction ? '4 3' : undefined}
+                    strokeDasharray={isContradiction || isReassessment ? '4 3' : undefined}
                     opacity={0.8}
                   />
                   {/* Link Label Midpoint */}
                   <text
                     x={(src.x + tgt.x) / 2}
                     y={(src.y + tgt.y) / 2 - 4}
-                    fill={isContradiction ? '#f87171' : '#94a3b8'}
+                    fill={isContradiction ? '#934a45' : isReassessment ? '#875f28' : '#637178'}
                     fontSize="9"
                     textAnchor="middle"
                     className="font-medium select-none"
@@ -135,7 +135,16 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
                 <g
                   key={node.id}
                   onClick={() => setSelectedNode(node)}
-                  className="cursor-pointer transition-transform hover:scale-105"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setSelectedNode(node);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Inspect ${node.type.replace('_', ' ')}: ${node.label}`}
+                  className="cursor-pointer"
                 >
                   {/* Selection Ring */}
                   {isSelected && (
@@ -144,10 +153,8 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
                       cy={coords.y}
                       r={radius + 6}
                       fill="none"
-                      stroke="#38bdf8"
-                      strokeWidth="2.5"
-                      strokeDasharray="4 2"
-                      className="animate-spin"
+                      stroke="#19343d"
+                      strokeWidth="2"
                     />
                   )}
 
@@ -166,7 +173,7 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
                   <text
                     x={coords.x}
                     y={coords.y + radius + 12}
-                    fill="#e2e8f0"
+                    fill="#354c54"
                     fontSize="10"
                     fontWeight="600"
                     textAnchor="middle"
@@ -179,26 +186,17 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
             })}
           </svg>
 
-          {/* Graph Legend Overlay */}
-          <div className="absolute bottom-3 left-3 bg-slate-900/90 backdrop-blur-xs border border-slate-700 p-2.5 rounded-lg text-[10px] text-slate-300 space-y-1">
-            <div className="font-semibold text-slate-100 uppercase tracking-wider mb-1">Graph Legend</div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-0.5 bg-emerald-400"></span>
-              <span>Supports / Corroborates</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-0.5 bg-red-400 border-t border-dashed border-red-400"></span>
-              <span>Direct Factual Contradiction</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-0.5 bg-slate-400"></span>
-              <span>Procedural Relation</span>
-            </div>
+          <div className="flex w-full flex-wrap gap-x-5 gap-y-2 border-t border-[#d9ddd7] pt-3 text-[11px] text-[#52656c]">
+            <strong className="text-[#354c54]">Relationship key</strong>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-3 bg-[#4d7259]" />Supports</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-3 border-t border-dashed border-[#a14e49]" />Contradicts</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-3 border-t border-dashed border-[#a06f32]" />Needs reassessment</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-3 bg-[#74838b]" />Related</span>
           </div>
         </div>
 
         {/* Selected Node Details Panel */}
-        <div className="p-5 border-t lg:border-t-0 lg:border-l border-slate-200 bg-slate-50 flex flex-col justify-between">
+        <div className="flex flex-col justify-between border-t border-slate-200 bg-[#fafaf6] p-5 lg:border-l lg:border-t-0">
           <div>
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
               Selected Node Inspector
@@ -225,7 +223,7 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">{selectedNode.title}</p>
                 </div>
 
-                <div className="p-3 bg-white rounded-lg border border-slate-200 text-xs space-y-2">
+                <div className="space-y-2 border-y border-slate-200 py-3 text-xs">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Node Identifier:</span>
                     <span className="font-mono font-semibold text-slate-800">{selectedNode.id}</span>
@@ -235,6 +233,34 @@ export const EvidenceGraph: React.FC<Props> = ({ graphData }) => {
                       <span className="text-slate-500">Evidence Class:</span>
                       <span className="font-semibold text-slate-800">{selectedNode.category}</span>
                     </div>
+                  )}
+                  {selectedNode.status && (
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500">Record status:</span>
+                      <span className="text-right font-semibold text-slate-800">{selectedNode.status}</span>
+                    </div>
+                  )}
+                  {selectedNode.verification_status && (
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500">Source verification:</span>
+                      <span className="text-right font-semibold text-amber-700">{selectedNode.verification_status}</span>
+                    </div>
+                  )}
+                  {selectedNode.model_version && (
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500">Analysis provenance:</span>
+                      <span className="text-right font-semibold text-slate-800">{selectedNode.model_version}</span>
+                    </div>
+                  )}
+                  {selectedNode.source_url && (
+                    <a
+                      href={selectedNode.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-sky-700 hover:underline"
+                    >
+                      Open linked source
+                    </a>
                   )}
                   {selectedNode.hash_verified && (
                     <div className="flex justify-between text-teal-700">

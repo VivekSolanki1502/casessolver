@@ -1,21 +1,12 @@
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
-import json
 from backend.app.models.user import User
 from backend.app.models.case import Case
 from backend.app.models.party import Party
 from backend.app.models.lawyer_assignment import LawyerAssignment
-from backend.app.models.document import Document
-from backend.app.models.evidence import Evidence
-from backend.app.models.hearing import Hearing
-from backend.app.models.legal_source import LegalSource
-from backend.app.models.analysis_report import AnalysisReport
-from backend.app.models.judicial_order import JudicialOrder
 from backend.app.models.notification import Notification
 from backend.app.models.audit_log import AuditLog
 from backend.app.utils.security import get_password_hash
-from backend.app.features.legal_source_verifier import LegalSourceVerifier
-from backend.app.ai.timeline_generator import TimelineGenerator
 from backend.app.utils.logging_config import logger
 
 def seed_database_if_empty(db: Session):
@@ -180,171 +171,6 @@ def seed_database_if_empty(db: Session):
     db.add(lawyer_assign_p)
     db.add(lawyer_assign_d)
 
-    # Documents & Exhibits for Case 1
-    doc_p1 = Document(
-        case_id=case1.id,
-        uploader_id=plaintiff.id,
-        title="Master Services Agreement (MSA)",
-        file_name="TechCorp_Nexus_MSA_2025.pdf",
-        file_path="uploads/demo_msa.pdf",
-        file_size=2048500,
-        file_type="application/pdf",
-        file_hash="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        classification="Contract / Agreement",
-        extracted_text="Bilateral agreement between TechCorp Innovations and Nexus Solutions executed on 15 Jan 2025. Milestone 3 stipulated delivery within 90 calendar days. Liquidated damages capped under Clause 11.2.",
-        page_count=24
-    )
-    doc_d1 = Document(
-        case_id=case1.id,
-        uploader_id=defendant.id,
-        title="Sandbox Deployment Log & Email Thread",
-        file_name="Nexus_Sandbox_Logs_June2025.pdf",
-        file_path="uploads/demo_sandbox_logs.pdf",
-        file_size=1420000,
-        file_type="application/pdf",
-        file_hash="8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
-        classification="Written Statement / Defense",
-        extracted_text="Deployment commit logs demonstrating staging environment access provided to plaintiff team on 18 June 2025. Communications noting scope expansion requests.",
-        page_count=12
-    )
-    db.add(doc_p1)
-    db.add(doc_d1)
-    db.commit()
-
-    ev_p1 = Evidence(
-        case_id=case1.id,
-        document_id=doc_p1.id,
-        uploader_id=plaintiff.id,
-        party_type="plaintiff",
-        title="Exhibit P-1: Original Master Services Agreement",
-        description="Signed contractual instrument setting milestone schedules and liquidated damage provisions.",
-        category="Documentary",
-        status="admitted",
-        evidence_tag="Exhibit P-1",
-        hash_verified=True
-    )
-    ev_d1 = Evidence(
-        case_id=case1.id,
-        document_id=doc_d1.id,
-        uploader_id=defendant.id,
-        party_type="defendant",
-        title="Exhibit D-1: Staging Server Audit Trail",
-        description="Cryptographically logged git commit records and sandbox credentials issued to plaintiff engineering team.",
-        category="Electronic",
-        status="formally_submitted",
-        evidence_tag="Exhibit D-1",
-        hash_verified=True
-    )
-    db.add(ev_p1)
-    db.add(ev_d1)
-
-    # Legal Sources for Case 1
-    for src in LegalSourceVerifier.AUTHORITATIVE_DB:
-        db_src = LegalSource(
-            case_id=case1.id,
-            title=src["title"],
-            citation=src["citation"],
-            court=src["court"],
-            jurisdiction=src["jurisdiction"],
-            year=src["year"],
-            authority_type=src["authority_type"],
-            relevant_passage=src["relevant_passage"],
-            source_url=src["source_url"],
-            verification_status=src["verification_status"]
-        )
-        db.add(db_src)
-
-    # Analysis Report (12 Sections) for Case 1
-    brief_data = {
-        "neutral_summary": "Commercial dispute concerning alleged breach of software development agreement. TechCorp claims ₹24.5L liquidated damages for delayed Milestone 3. Nexus Solutions contends delivery was completed in staging sandbox and delay was caused by plaintiff scope revisions.",
-        "determination_issues": [
-            {"issue_id": "ISSUE-1", "title": "Repudiatory Breach vs Bilateral Extension", "description": "Whether non-delivery on June 1 constituted material breach or excusable delay under Section 62 Contract Act."},
-            {"issue_id": "ISSUE-2", "title": "Electronic Record Admissibility", "description": "Whether staging logs satisfy certificate requirements under Section 65B(4) IEA / Section 63 BSA."},
-            {"issue_id": "ISSUE-3", "title": "Section 12A Mediation Exemption", "description": "Whether suit satisfies urgent interim relief criteria under Patil Automation (SC 2022)."}
-        ],
-        "plaintiff_claims": [
-            {"claim": "Respondent missed contractual milestone of June 1, 2025.", "supporting_evidence": "Exhibit P-1, Clause 4.2", "legal_ground": "Sec 73 Contract Act"},
-            {"claim": "Claimant incurred ₹24.5L engaging replacement vendors.", "supporting_evidence": "Exhibit P-3, Escrow Ledger", "legal_ground": "Sec 74 Contract Act"}
-        ],
-        "defendant_claims": [
-            {"claim": "Claimant made repeated out-of-scope feature requests.", "supporting_evidence": "Exhibit D-1, Email thread", "legal_ground": "Sec 62 Contract Act"},
-            {"claim": "Working release was deployed in sandbox on June 18, 2025.", "supporting_evidence": "Exhibit D-2, Commit Logs", "legal_ground": "Substantial Performance"}
-        ],
-        "evidence_matrix": [
-            {"item": "Master Agreement (Ex. P-1)", "source": "Documentary", "supports_plaintiff": True, "supports_defendant": False, "notes": "Executed agreement with liquidated damages clause."},
-            {"item": "Staging Server Logs (Ex. D-1)", "source": "Electronic Record", "supports_plaintiff": False, "supports_defendant": True, "notes": "Shows June 18 release; 65B affidavit required."}
-        ],
-        "timeline_events": TimelineGenerator.generate_timeline("TechCorp v. Nexus", "", []),
-        "missing_facts": [
-            "Signed Section 65B electronic record certificate from Nexus server administrator.",
-            "Written change requests signed by both parties authorizing delivery extension."
-        ],
-        "citations": LegalSourceVerifier.AUTHORITATIVE_DB[:3],
-        "counterarguments": [
-            {"perspective": "Respondent Defense", "argument": "TechCorp waived strict time adherence by continuing sandbox review past June 1."},
-            {"perspective": "Claimant Rebuttal", "argument": "Sandbox access was merely diagnostic and did not fulfill contractual production criteria."}
-        ],
-        "procedural_issues": [
-            "Court fee verification complete by Registry.",
-            "Defendant Vakalatnama scrutinized and verified by Bench Registrar."
-        ],
-        "judge_questions": [
-            "Did Plaintiff issue formal written objection within 7 days of sandbox deployment?",
-            "Are parties open to referred commercial mediation under Section 89 CPC?"
-        ],
-        "confidence_caveats": {
-            "overall_confidence": "95% - High Evidentiary Traceability",
-            "caveats": [
-                "Decision support brief only. Judicial authority retains sole decision-making discretion.",
-                "AI does not determine liability or judicial outcome."
-            ]
-        }
-    }
-
-    report = AnalysisReport(
-        case_id=case1.id,
-        report_title="Structured Judicial Advisory Brief - NF-2026-0814",
-        neutral_summary=brief_data["neutral_summary"],
-        determination_issues=json.dumps(brief_data["determination_issues"]),
-        plaintiff_claims=json.dumps(brief_data["plaintiff_claims"]),
-        defendant_claims=json.dumps(brief_data["defendant_claims"]),
-        evidence_matrix=json.dumps(brief_data["evidence_matrix"]),
-        timeline_events=json.dumps(brief_data["timeline_events"]),
-        missing_facts=json.dumps(brief_data["missing_facts"]),
-        citations=json.dumps(brief_data["citations"]),
-        counterarguments=json.dumps(brief_data["counterarguments"]),
-        procedural_issues=json.dumps(brief_data["procedural_issues"]),
-        judge_questions=json.dumps(brief_data["judge_questions"]),
-        confidence_caveats=json.dumps(brief_data["confidence_caveats"]),
-        status="generated"
-    )
-    db.add(report)
-
-    # Judicial Order for Case 1
-    order1 = JudicialOrder(
-        case_id=case1.id,
-        judge_id=judge.id,
-        order_type="directions",
-        order_title="Order on Production of Electronic Evidence Certificate & Discovery",
-        order_body="Having perused the pleadings and documentary exhibits on record:\n\n1. The Defendant is directed to file an affidavit accompanied by certificate under Section 65B of the Indian Evidence Act / Section 63 BSA in respect of Exhibit D-1 within 14 days.\n2. The Plaintiff shall produce original server access communication emails exchanged between May 1 and June 30, 2025.\n3. Registry is directed to explore availability of accredited mediator under Section 89 CPC on the next date of hearing.\n\nList for compliance on 24th October 2026.",
-        private_judge_notes="Parties appear commercially reasonable. High likelihood of pre-trial settlement if escrow funds are partly released without prejudice.",
-        status="recorded",
-        digital_signature_hash="6c927f123abc456def7890123456789abcdef0123456789abcdef0123456789a",
-        recorded_at=datetime.utcnow() - timedelta(days=2)
-    )
-    db.add(order1)
-
-    # Hearing for Case 1
-    hearing1 = Hearing(
-        case_id=case1.id,
-        judge_id=judge.id,
-        hearing_date=datetime.utcnow() + timedelta(days=14),
-        purpose="Compliance of Order & Framing of Issues",
-        courtroom="Courtroom 4B (Commercial Division)",
-        status="scheduled"
-    )
-    db.add(hearing1)
-
     # Case 2: Civil Property Dispute
     case2 = Case(
         case_number="NF-2026-1022",
@@ -423,19 +249,7 @@ def seed_database_if_empty(db: Session):
         details_json='{"case_number": "NF-2026-0814", "category": "Commercial Dispute"}',
         ip_address="127.0.0.1"
     )
-    audit2 = AuditLog(
-        user_id=judge.id,
-        user_email=judge.email,
-        role="judge",
-        case_id=case1.id,
-        action="RECORD_JUDICIAL_ORDER",
-        resource_type="judicial_order",
-        resource_id=order1.id,
-        details_json='{"order_title": "Order on Production of Electronic Evidence Certificate"}',
-        ip_address="127.0.0.1"
-    )
     db.add(audit1)
-    db.add(audit2)
 
     db.commit()
-    logger.info("Successfully seeded NyayaFlow database with users, cases, exhibits, and judicial orders.")
+    logger.info("Successfully seeded NyayaFlow demo users and sample case records.")

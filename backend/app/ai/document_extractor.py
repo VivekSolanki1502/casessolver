@@ -1,14 +1,92 @@
 import os
 import re
-from typing import Dict, Any, List
+import zipfile
+import xml.etree.ElementTree as ET
+from typing import Dict, Any
 from backend.app.ai.ocr_service import OCRService
 from backend.app.utils.logging_config import logger
 
+_WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_MAX_XML_BYTES = 20 * 1024 * 1024  # 20 MB cap on word/document.xml
+
+
 class DocumentExtractor:
+    @staticmethod
+    def _extract_docx_text(file_path: str) -> tuple[str, bool, int]:
+        """Extracts paragraph text from DOCX using Python stdlib zipfile + ElementTree."""
+        try:
+            with zipfile.ZipFile(file_path, "r") as zf:
+                if "word/document.xml" not in zf.namelist():
+                    return "DOCX extraction failed: missing word/document.xml.", False, 1
+                info = zf.getinfo("word/document.xml")
+                if info.file_size > _MAX_XML_BYTES:
+                    return "DOCX extraction aborted: document XML exceeds safe processing limit.", False, 1
+                xml_bytes = zf.read("word/document.xml")
+
+            root = ET.fromstring(xml_bytes)
+            paragraphs: list[str] = []
+            for p in root.iter(f"{_WORD_NS}p"):
+                runs = [t.text for t in p.iter(f"{_WORD_NS}t") if t.text]
+                line = "".join(runs).strip()
+                if line:
+                    paragraphs.append(line)
+
+            text = "\n".join(paragraphs).strip()
+            if not text:
+                return "No extractable text found in DOCX document.", False, 1
+            # Rough page estimate based on ~400 words/page
+            est_pages = max(1, (len(text.split()) + 399) // 400)
+            return text, False, est_pages
+        except Exception as e:
+            logger.warning(f"DOCX extraction error: {type(e).__name__}")
+            return "DOCX extraction failed: malformed or unsupported document structure.", False, 1
+
+    @staticmethod
+    def _extract_pdf_text(file_path: str) -> tuple[str, bool, int]:
+        """Uses pypdf if installed; otherwise performs conservative literal stream extraction."""
+        try:
+            import pypdf  # type: ignore
+
+            reader = pypdf.PdfReader(file_path)
+            pages_text = [(page.extract_text() or "").strip() for page in reader.pages]
+            combined = "\n\n".join([p for p in pages_text if p]).strip()
+            page_count = max(1, len(reader.pages))
+            if combined:
+                return combined, False, page_count
+            return "No machine-readable text extracted from PDF (document may be scanned; OCR required).", False, page_count
+        except ImportError:
+            pass
+        except Exception as e:
+            logger.warning(f"pypdf extraction failed: {type(e).__name__}")
+
+        # Conservative stdlib fallback: extract ONLY genuine PDF Tj string literals
+        try:
+            with open(file_path, "rb") as f:
+                raw_data = f.read()
+            pages = max(1, len(re.findall(rb"/Type\s*/Page\b", raw_data)))
+            chunks = re.findall(rb"\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj", raw_data)
+            decoded = []
+            for c in chunks:
+                text = c.decode("latin-1", errors="ignore").replace(r"\(", "(").replace(r"\)", ")").strip()
+                if text:
+                    decoded.append(text)
+            if decoded:
+                return "\n".join(decoded), False, pages
+            return (
+                "No extractable text stream found in PDF (compressed streams or scanned PDF require pypdf/OCR). "
+                "Manual inspection of the original file is required.",
+                False,
+                pages,
+            )
+        except Exception as e:
+            logger.warning(f"PDF extraction error: {type(e).__name__}")
+            return "PDF extraction failed: unreadable document.", False, 1
+
     @staticmethod
     def extract_text(file_path: str, ext: str) -> tuple[str, bool, int]:
         """
-        Extracts raw text, returns (text, is_ocr, page_count).
+        Extracts real text from supported documents without fabricating content.
+        Returns (text, is_ocr, page_count).
         """
         if not os.path.exists(file_path):
             return "", False, 1
@@ -16,51 +94,44 @@ class DocumentExtractor:
         ext = ext.lower()
         if ext == ".txt":
             try:
-                with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-                    content = f.read()
-                    return content, False, 1
+                with open(file_path, "r", encoding="utf-8", errors="replace") as f:
+                    content = f.read().strip()
+                return content, False, 1
             except Exception as e:
-                logger.error(f"Failed to read TXT: {e}")
+                logger.warning(f"TXT extraction failed: {type(e).__name__}")
                 return "", False, 1
-
-        elif ext == ".pdf":
-            try:
-                # Try simple raw text stream parsing
-                with open(file_path, "rb") as f:
-                    raw_data = f.read()
-                    
-                # Look for stream text chunks or extract readable strings
-                text_chunks = re.findall(rb"\((.*?)\)Tj", raw_data)
-                if text_chunks:
-                    extracted = "\n".join([chunk.decode("utf-8", errors="ignore") for chunk in text_chunks])
-                    pages = max(1, len(re.findall(rb"/Type\s*/Page\b", raw_data)))
-                    return extracted, False, pages
-                
-                # Check for plain text readable blocks
-                readable = re.findall(rb"[A-Za-z0-9 ,.;:?!\'\-\n]{4,}", raw_data)
-                if readable:
-                    combined = " ".join([b.decode("utf-8", errors="ignore") for b in readable[:100]])
-                    pages = max(1, len(re.findall(rb"/Type\s*/Page\b", raw_data)))
-                    return combined, False, pages
-
-                return f"[PDF Document Ingest: {os.path.basename(file_path)} - Formally Submitted & Signed by Deponent]", False, 1
-            except Exception as e:
-                logger.error(f"PDF extraction error: {e}")
-                return "", False, 1
-
-        elif ext in [".jpg", ".jpeg", ".png"]:
+        if ext == ".pdf":
+            return DocumentExtractor._extract_pdf_text(file_path)
+        if ext == ".docx":
+            return DocumentExtractor._extract_docx_text(file_path)
+        if ext in {".jpg", ".jpeg", ".png"}:
             text, is_ocr = OCRService.extract_text_from_image(file_path)
             return text, is_ocr, 1
-
-        elif ext == ".docx":
-            return f"[DOCX Judicial Pleading: {os.path.basename(file_path)}]", False, 1
 
         return "", False, 1
 
     @staticmethod
+    def chunk_text(text: str, chunk_size: int = 1200, overlap: int = 150) -> list[str]:
+        """Splits extracted text into overlapping chunks for source-grounded analysis."""
+        clean = (text or "").strip()
+        if not clean:
+            return []
+        if len(clean) <= chunk_size:
+            return [clean]
+        chunks: list[str] = []
+        start = 0
+        while start < len(clean):
+            end = min(len(clean), start + chunk_size)
+            chunks.append(clean[start:end])
+            if end == len(clean):
+                break
+            start = max(start + 1, end - overlap)
+        return chunks
+
+    @staticmethod
     def classify_document(filename: str, text: str) -> str:
-        name_lower = filename.lower()
-        text_lower = text.lower()
+        name_lower = (filename or "").lower()
+        text_lower = (text or "").lower()
 
         if any(w in name_lower or w in text_lower for w in ["plaint", "petition", "claim", "suit"]):
             return "Plaint / Petition"
@@ -76,20 +147,23 @@ class DocumentExtractor:
             return "Vakalatnama / Representation"
         if any(w in name_lower or w in text_lower for w in ["notice", "summons", "demand"]):
             return "Legal Notice"
+        if any(w in name_lower or w in text_lower for w in ["65b", "section 63", "electronic certificate"]):
+            return "Electronic Evidence Certificate"
 
         return "General Documentary Evidence"
 
     @staticmethod
     def extract_metadata_and_entities(text: str) -> Dict[str, Any]:
-        """Extracts dates, monetary figures, and party mentions from text."""
-        date_pattern = r"\b(?:\d{1,2}[-/th|st|nd|rd\s]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-/\s,]+\d{2,4}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4})\b"
-        dates = re.findall(date_pattern, text, re.IGNORECASE)
-        
+        """Extracts dates, monetary figures, and word count from actual text."""
+        content = text or ""
+        date_pattern = r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4})\b"
+        dates = sorted(set(re.findall(date_pattern, content, re.IGNORECASE)))
+
         amount_pattern = r"(?:Rs\.?|INR|₹|\$)\s*[\d,]+(?:\.\d{2})?"
-        amounts = re.findall(amount_pattern, text, re.IGNORECASE)
+        amounts = sorted(set(re.findall(amount_pattern, content, re.IGNORECASE)))
 
         return {
-            "referenced_dates": list(set(dates))[:5],
-            "monetary_claims": list(set(amounts))[:5],
-            "word_count": len(text.split())
+            "referenced_dates": dates[:10],
+            "monetary_claims": amounts[:10],
+            "word_count": len(content.split()),
         }

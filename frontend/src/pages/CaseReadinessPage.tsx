@@ -21,8 +21,10 @@ export const CaseReadinessPage: React.FC = () => {
         if (cList.length > 0) {
           setSelectedCaseId(cList[0].id);
         }
-      } catch (err: any) {
-        setError(err.message || 'Failed to fetch cases.');
+        else setLoading(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch cases.');
+        setLoading(false);
       }
     };
     fetchCases();
@@ -35,8 +37,8 @@ export const CaseReadinessPage: React.FC = () => {
     try {
       const data = await aiService.getReadiness(caseId);
       setReadiness(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load case readiness check.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load case readiness check.');
     } finally {
       setLoading(false);
     }
@@ -49,36 +51,25 @@ export const CaseReadinessPage: React.FC = () => {
   }, [selectedCaseId]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       
       {/* Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <header className="flex flex-col gap-5 border-b border-[#dedfd9] pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold mb-2 border border-emerald-200">
-            <FileCheck2 className="w-3.5 h-3.5" />
-            <span>Automated Registry Scrutiny Guard</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900">
-            Case Readiness & Scrutiny Checker
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-            Audit prerequisite procedural filings: certified Vakalatnama, Section 12A mediation compliance, and Section 65B electronic evidence certificates.
+          <p className="nf-kicker inline-flex items-center gap-2"><FileCheck2 className="h-4 w-4" /> Registry checklist</p>
+          <h1 className="nf-page-title mt-2">Case readiness</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Review the procedural checkpoints returned for a case. This assessment is advisory and does not replace registry scrutiny or a judicial decision.
           </p>
         </div>
 
-        {/* Case selector dropdown */}
-        <select
-          value={selectedCaseId}
-          onChange={(e) => setSelectedCaseId(e.target.value)}
-          className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-        >
-          {cases.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.case_number} &bull; {c.title.slice(0, 35)}...
-            </option>
-          ))}
-        </select>
-      </div>
+        <label className="min-w-0 md:w-[360px]">
+          <span className="mb-1 block text-xs font-semibold text-[#637178]">Select a case</span>
+          <select value={selectedCaseId} onChange={(e) => setSelectedCaseId(e.target.value)} className="min-h-11 w-full rounded-md border border-[#cfd5d0] bg-[#fffefa] px-3 text-sm">
+            {cases.map((c) => <option key={c.id} value={c.id}>{c.case_number} · {c.title}</option>)}
+          </select>
+        </label>
+      </header>
 
       {error && <ErrorMessage message={error} onRetry={() => fetchReadiness(selectedCaseId)} />}
 
@@ -88,81 +79,53 @@ export const CaseReadinessPage: React.FC = () => {
         <div className="space-y-6">
           
           {/* Readiness Score Card */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
-            <div className="space-y-1 text-center sm:text-left">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Composite Scrutiny Compliance Index
-              </span>
-              <h2 className="text-xl font-bold text-slate-900">
-                Docket Status: <span className="text-emerald-700">{readiness.procedural_status}</span>
-              </h2>
-              <p className="text-xs text-slate-500">
-                {readiness.passed_checks} of {readiness.total_checks} mandatory procedural checkpoints verified
-              </p>
+          <div className="flex flex-wrap items-end justify-between gap-5 border-y border-[#dedfd9] bg-[#fffefa] px-5 py-4">
+            <div>
+              <span className="nf-kicker">Procedural status</span>
+              <h2 className="mt-1 font-editorial text-2xl text-[#19343d]">{readiness.procedural_status}</h2>
+              <p className="mt-1 text-sm text-[#637178]">{readiness.passed_checks} of {readiness.total_checks} checkpoints passed</p>
             </div>
-
-            <div className="flex items-center gap-4">
-              <div className="text-center">
-                <div className="text-4xl font-black text-emerald-600 bg-emerald-50 px-5 py-3 rounded-2xl border border-emerald-200">
-                  {readiness.readiness_score}%
-                </div>
-                <span className="text-[11px] font-semibold text-slate-500 mt-1 block">
-                  Readiness Score
-                </span>
-              </div>
-            </div>
+            <p className="text-sm text-[#637178]">Readiness score <strong className="ml-1 font-editorial text-3xl font-medium text-[#19343d]">{readiness.readiness_score}%</strong></p>
           </div>
 
           {/* Checklist */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <h3 className="font-bold text-sm text-slate-900 uppercase tracking-wider pb-2 border-b border-slate-100">
-              Procedural Checkpoints & Deficiencies
-            </h3>
+          <div>
+            <h3 className="font-editorial text-2xl text-[#19343d]">Procedural checkpoints</h3>
 
-            <div className="space-y-3">
+            <div className="mt-2 divide-y divide-[#dedfd9] border-y border-[#dedfd9] bg-[#fffefa] px-4 sm:px-5">
               {readiness.checklist.map((chk) => (
                 <div
                   key={chk.id}
-                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs ${
-                    chk.status === 'passed'
-                      ? 'bg-emerald-50/40 border-emerald-200'
-                      : chk.status === 'warning'
-                      ? 'bg-amber-50/40 border-amber-200'
-                      : 'bg-rose-50/40 border-rose-200'
-                  }`}
+                  className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center"
                 >
                   <div className="flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-200">
-                        {chk.id}
-                      </span>
-                      <span className="font-bold text-sm text-slate-900">{chk.title}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-white text-slate-700 border font-semibold">
-                        {chk.category}
-                      </span>
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="font-semibold text-[#19343d]">{chk.title}</span>
+                      <span className="font-mono text-xs text-[#718087]">{chk.id}</span>
+                      <span className="text-xs text-[#718087]">{chk.category}</span>
                     </div>
 
-                    <p className="text-xs text-slate-600">{chk.reason}</p>
+                    <p className="text-sm leading-5 text-[#637178]">{chk.reason}</p>
 
                     {chk.action_required && (
-                      <div className="text-rose-700 font-semibold pt-1">
-                        Deficiency Action: {chk.action_required}
+                      <div className="pt-1 text-sm font-semibold text-[#934a45]">
+                        Action required: {chk.action_required}
                       </div>
                     )}
                   </div>
 
-                  <div className="shrink-0 font-bold uppercase text-[11px]">
+                  <div className="shrink-0 text-xs font-semibold">
                     {chk.status === 'passed' ? (
-                      <span className="text-emerald-700 flex items-center gap-1 bg-emerald-100/60 px-3 py-1 rounded-full">
-                        <CheckCircle2 className="w-4 h-4" /> Passed
+                      <span className="flex items-center gap-1.5 text-[#456c56]">
+                        <CheckCircle2 className="h-4 w-4" /> Passed
                       </span>
                     ) : chk.status === 'warning' ? (
-                      <span className="text-amber-700 flex items-center gap-1 bg-amber-100/60 px-3 py-1 rounded-full">
-                        <AlertTriangle className="w-4 h-4" /> Scrutiny Flag
+                      <span className="flex items-center gap-1.5 text-[#9a682b]">
+                        <AlertTriangle className="h-4 w-4" /> Review
                       </span>
                     ) : (
-                      <span className="text-rose-700 flex items-center gap-1 bg-rose-100/60 px-3 py-1 rounded-full">
-                        <AlertOctagon className="w-4 h-4" /> Missing Filing
+                      <span className="flex items-center gap-1.5 text-[#a14e49]">
+                        <AlertOctagon className="h-4 w-4" /> Deficiency
                       </span>
                     )}
                   </div>
@@ -171,11 +134,13 @@ export const CaseReadinessPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-xs text-slate-500 bg-slate-50 p-4 rounded-xl border border-slate-200 leading-relaxed">
+          <div className="border-l-2 border-[#aebbc0] bg-[#f5f6f3] px-4 py-3 text-xs leading-relaxed text-[#637178]">
             <strong>Platform Disclaimer:</strong> {readiness.disclaimer}
           </div>
 
         </div>
+      ) : !loading && !error ? (
+        <p className="border-y border-[#dedfd9] bg-[#fffefa] px-6 py-10 text-center text-sm text-[#718087]">No case records are available.</p>
       ) : null}
 
     </div>

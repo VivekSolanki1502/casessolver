@@ -1,22 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldAlert, Search, RefreshCw, Filter, CheckCircle2 } from 'lucide-react';
+import { ShieldAlert, RefreshCw, Filter } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { AuditLogItem } from '../types';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { ErrorMessage } from '../components/common/ErrorMessage';
 
 export const AuditLogsPage: React.FC = () => {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [actionFilter, setActionFilter] = useState('');
 
   const fetchLogs = async () => {
     setLoading(true);
+    setError(null);
     try {
       const query = actionFilter ? `?action=${actionFilter}` : '';
       const data = await apiRequest<AuditLogItem[]>(`/audit-logs${query}`);
       setLogs(data);
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load audit logs.');
     } finally {
       setLoading(false);
     }
@@ -30,36 +33,36 @@ export const AuditLogsPage: React.FC = () => {
     <div className="space-y-6">
       
       {/* Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <header className="flex flex-col gap-4 border-b border-[#dedfd9] pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-bold mb-2 border border-slate-200">
-            <ShieldAlert className="w-3.5 h-3.5 text-slate-600" />
-            <span>Immutable Compliance Trail</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900">
-            System Audit & Compliance Log
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            Forensic audit record capturing case views, evidence submissions, Bar Council authorizations, and judicial order pronouncements.
+          <p className="nf-kicker inline-flex items-center gap-2"><ShieldAlert className="h-4 w-4" /> Operational records</p>
+          <h1 className="nf-page-title mt-2">Audit history</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Review application records for case activity, evidence submissions, lawyer verification, and judicial orders. These records are not represented as tamper-proof evidence.
           </p>
         </div>
 
         <button
-          onClick={fetchLogs}
-          className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 transition flex items-center gap-1.5"
+          type="button"
+          onClick={() => { void fetchLogs(); }}
+          className="nf-button-secondary shrink-0"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh Trail
+          <RefreshCw className="h-4 w-4" /> Refresh records
         </button>
-      </div>
+      </header>
+
+      {error && <ErrorMessage message={error} onRetry={fetchLogs} />}
 
       {/* Filter Bar */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dedfd9] py-3">
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-slate-400" />
+          <label htmlFor="audit-action-filter" className="sr-only">Filter audit records by action</label>
           <select
+            id="audit-action-filter"
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-slate-500"
+            className="min-h-10 rounded-md border border-[#cfd5d0] bg-[#fffefa] px-3 text-sm"
           >
             <option value="">All Forensic Actions</option>
             <option value="VIEW_CASE">VIEW_CASE</option>
@@ -72,7 +75,7 @@ export const AuditLogsPage: React.FC = () => {
         </div>
 
         <span className="text-xs text-slate-400 font-medium">
-          Total {logs.length} logged events
+          {logs.length} records in this view
         </span>
       </div>
 
@@ -90,7 +93,7 @@ export const AuditLogsPage: React.FC = () => {
                       {log.action}
                     </span>
                     <span className="font-semibold text-slate-800">
-                      by {log.user_email || 'System Daemon'}
+                      {log.user_email || 'No user account recorded'}
                     </span>
                     <span className="text-[10px] uppercase font-bold text-slate-500 px-1.5 py-0.5 rounded bg-slate-100">
                       {log.role || 'system'}
@@ -98,7 +101,8 @@ export const AuditLogsPage: React.FC = () => {
                   </div>
 
                   <div className="text-[11px] text-slate-500">
-                    Target: <strong className="text-slate-700">{log.resource_type}</strong> (ID: {log.resource_id?.slice(0, 8)}...)
+                    Target: <strong className="text-slate-700">{log.resource_type}</strong>
+                    {log.resource_id && <> (ID: {log.resource_id.slice(0, 8)}…)</>}
                     {log.details_json && (
                       <span className="ml-2 font-mono text-[10px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
                         {log.details_json}
@@ -109,7 +113,7 @@ export const AuditLogsPage: React.FC = () => {
 
                 <div className="text-right text-[11px] text-slate-400 shrink-0">
                   <div>{new Date(log.timestamp).toLocaleString()}</div>
-                  <div className="font-mono text-[10px]">IP: {log.ip_address}</div>
+                  {log.ip_address && <div className="font-mono text-[10px]">IP: {log.ip_address}</div>}
                 </div>
               </div>
             ))}

@@ -1,183 +1,123 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Scale, Lock, Mail, AlertCircle, ArrowRight, UserCheck } from 'lucide-react';
+import { AlertCircle, ArrowRight, Lock, Mail, Scale } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { UserRole } from '../types';
+
+const demoRoles: Array<{ role: UserRole; label: string }> = [
+  { role: 'judge', label: 'Judge' },
+  { role: 'plaintiff', label: 'Plaintiff / claimant' },
+  { role: 'defendant', label: 'Defendant / respondent' },
+  { role: 'plaintiff_lawyer', label: 'Plaintiff counsel' },
+  { role: 'defendant_lawyer', label: 'Defendant counsel' },
+  { role: 'court_staff', label: 'Court staff' },
+  { role: 'admin', label: 'Administrator' },
+];
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login, demoLogin } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [demoRole, setDemoRole] = useState<UserRole>('judge');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setLoading(true);
     setError(null);
     try {
       await login(email, password);
       navigate('/dashboard');
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please verify credentials.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authentication failed. Please verify your credentials.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleQuickDemo = async (role: UserRole) => {
+  const handleDemo = async () => {
     setLoading(true);
     setError(null);
     try {
-      await demoLogin(role);
+      await demoLogin(demoRole);
       navigate('/dashboard');
-    } catch (err: any) {
-      setError(err.message || 'Demo authentication failed.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo access is unavailable.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-[calc(100vh-8rem)] flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-slate-50">
-      <div className="max-w-md w-full space-y-6">
-        
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 bg-slate-900 rounded-xl flex items-center justify-center mx-auto shadow-md">
-            <Scale className="w-6 h-6 text-sky-400" />
-          </div>
-          <h1 className="text-2xl font-black text-slate-900">Sign in to NyayaFlow</h1>
-          <p className="text-xs text-slate-500">
-            Secure, authenticated judicial decision support portal
-          </p>
+    <div className="mx-auto grid min-h-[calc(100vh-9rem)] max-w-[1120px] items-center gap-10 px-5 py-12 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-12">
+      <section>
+        <p className="nf-kicker">NyayaFlow · Secure workspace</p>
+        <h1 className="mt-3 font-editorial text-4xl leading-tight tracking-[-0.025em] text-[#19343d] sm:text-5xl">A considered workspace for serious legal work.</h1>
+        <p className="mt-4 max-w-lg text-sm leading-6 text-[#637178]">
+          Sign in to access case records, legal research, evidence review, or the judicial workspace permitted for your account.
+        </p>
+        <div className="mt-8 border-l-2 border-[#28766d] bg-[#e9eeea] px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#19343d]"><Scale className="h-4 w-4 text-[#28766d]" /> AI assists; judges decide.</div>
+          <p className="mt-1 text-xs leading-5 text-[#637178]">AI-generated analysis is advisory. It does not create or replace an authorized judge’s independent decision.</p>
         </div>
+        <Link to="/legal-library" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#1d5c55] hover:underline">
+          Browse the local legal reference index <ArrowRight className="h-4 w-4" />
+        </Link>
+      </section>
 
+      <section className="rounded-md border border-[#dedfd9] bg-[#fffefa] p-5 sm:p-8">
+        <div className="mb-6">
+          <p className="nf-kicker">Account access</p>
+          <h2 className="mt-2 font-editorial text-2xl text-[#19343d]">Sign in to NyayaFlow</h2>
+          <p className="mt-1 text-sm text-[#637178]">Use the email and password associated with your account.</p>
+        </div>
         {error && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3.5 rounded-lg flex items-center gap-2 text-xs">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{error}</span>
+          <div role="alert" className="mb-4 flex items-start gap-2 rounded-md border border-[#e7c8c5] bg-[#fcf3f2] p-3 text-sm text-[#8e423e]">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>{error}</span>
           </div>
         )}
-
-        {/* Traditional Form */}
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+            <label htmlFor="login-email" className="mb-1.5 block text-sm font-semibold text-[#354c54]">Email address</label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                type="email"
-                required
-                placeholder="name@court.gov.in or party@domain.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
+              <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#879198]" />
+              <input id="login-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} className="min-h-11 w-full rounded-md border border-[#cfd5d0] bg-white py-2 pl-10 pr-3 text-sm" />
             </div>
           </div>
-
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+            <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold text-[#354c54]">Password</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                type="password"
-                required
-                placeholder="••••••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
+              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#879198]" />
+              <input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-11 w-full rounded-md border border-[#cfd5d0] bg-white py-2 pl-10 pr-3 text-sm" />
             </div>
           </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {loading ? (
-              <>
-                <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                <span>Authenticating...</span>
-              </>
-            ) : (
-              <>Sign In</>
-            )}
+          <button type="submit" disabled={loading} className="nf-button-primary w-full disabled:cursor-wait disabled:opacity-60">
+            {loading ? <LoadingSpinner size="sm" message="Signing in…" /> : <>Sign in <ArrowRight className="h-4 w-4" /></>}
           </button>
         </form>
 
-        {/* 1-Click Persona Demo Sign In */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
-          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-            <UserCheck className="w-4 h-4 text-teal-600" />
-            <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">
-              1-Click Demo Evaluation Personas
-            </span>
-          </div>
+        <div className="my-6 border-t border-[#e5e6e0]" />
 
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              onClick={() => handleQuickDemo('judge')}
-              className="p-2.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-semibold text-left transition flex flex-col"
-            >
-              <span className="text-[10px] uppercase text-purple-600 font-bold">Bench Presiding</span>
-              <span>Justice Sharma</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickDemo('court_staff')}
-              className="p-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-semibold text-left transition flex flex-col"
-            >
-              <span className="text-[10px] uppercase text-emerald-600 font-bold">Court Registry</span>
-              <span>Registrar Shukla</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickDemo('plaintiff')}
-              className="p-2.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-semibold text-left transition flex flex-col"
-            >
-              <span className="text-[10px] uppercase text-sky-600 font-bold">Claimant</span>
-              <span>Aravind Patel</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickDemo('defendant')}
-              className="p-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold text-left transition flex flex-col"
-            >
-              <span className="text-[10px] uppercase text-amber-600 font-bold">Respondent</span>
-              <span>Meera Sen</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickDemo('plaintiff_lawyer')}
-              className="p-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-semibold text-left transition flex flex-col"
-            >
-              <span className="text-[10px] uppercase text-indigo-600 font-bold">Counsel (Pl.)</span>
-              <span>Adv. Verma</span>
-            </button>
-
-            <button
-              onClick={() => handleQuickDemo('admin')}
-              className="p-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-semibold text-left transition flex flex-col"
-            >
-              <span className="text-[10px] uppercase text-slate-600 font-bold">Admin</span>
-              <span>System Admin</span>
+        <div>
+          <label htmlFor="demo-role" className="mb-1.5 block text-sm font-semibold text-[#354c54]">Explore a demo workspace</label>
+          <p className="mb-3 text-xs leading-5 text-[#718087]">Demo access uses fictional records and is available only when the demo service is enabled.</p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <select id="demo-role" value={demoRole} onChange={(event) => setDemoRole(event.target.value as UserRole)} className="min-h-10 min-w-0 flex-1 rounded-md border border-[#cfd5d0] bg-white px-3 text-sm">
+              {demoRoles.map((item) => <option key={item.role} value={item.role}>{item.label}</option>)}
+            </select>
+            <button type="button" onClick={() => { void handleDemo(); }} disabled={loading} className="nf-button-secondary disabled:cursor-wait disabled:opacity-60">
+              {loading ? 'Opening…' : 'Open demo'}
             </button>
           </div>
         </div>
 
-        <div className="text-center text-xs text-slate-500">
-          Need a litigant or advocate account?{' '}
-          <Link to="/register" className="text-sky-600 font-semibold hover:underline">
-            Register here
-          </Link>
-        </div>
-
-      </div>
+        <p className="mt-6 border-t border-[#e5e6e0] pt-4 text-sm text-[#637178]">
+          Need an account? <Link to="/register" className="font-semibold text-[#1d5c55] hover:underline">Register as a litigant or counsel</Link>
+        </p>
+      </section>
     </div>
   );
 };

@@ -21,8 +21,7 @@ export const EvidenceGraphPage: React.FC = () => {
         const cList = await caseService.getCases();
         setCases(cList);
         if (cList.length > 0) {
-          const flagship = cList.find((c) => c.case_number === 'NF-2026-0814');
-          setSelectedCaseId(flagship ? flagship.id : cList[0].id);
+          setSelectedCaseId(cList[0].id);
         } else {
           setLoading(false);
         }
@@ -60,40 +59,30 @@ export const EvidenceGraphPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col gap-5 border-b border-[#dedfd9] pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-bold mb-2 border border-sky-200">
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Cross-Verified Claim &amp; Exhibit Topology</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900">
-            Evidence Relationship Graph
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-            Explore how claims, documentary exhibits, witnesses, and contradictions interconnect. AI-inferred links remain advisory suggestions pending judicial review.
+          <p className="nf-kicker inline-flex items-center gap-2"><Share2 className="h-4 w-4" /> Case intelligence</p>
+          <h1 className="nf-page-title mt-2">Evidence relationship graph</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Trace connections between case records, evidence, legal sources, orders, and advisory findings. AI findings are unverified; new material may flag them for reassessment.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-          <select
-            value={selectedCaseId}
-            onChange={(e) => setSelectedCaseId(e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 min-w-0 sm:max-w-[260px]"
-          >
-            {cases.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.case_number} &bull; {c.title.slice(0, 35)}
-              </option>
-            ))}
-          </select>
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row md:max-w-[520px]">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">Choose a case</span>
+            <select
+              value={selectedCaseId}
+              onChange={(e) => setSelectedCaseId(e.target.value)}
+              className="min-h-11 w-full rounded-md border border-[#cfd5d0] bg-[#fffefa] px-3 text-sm"
+            >
+              {cases.map((c) => <option key={c.id} value={c.id}>{c.case_number} · {c.title}</option>)}
+            </select>
+          </label>
 
           {selectedCase && (
-            <Link
-              to={`/cases/${selectedCase.id}`}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition whitespace-nowrap shrink-0"
-            >
-              <span>Open Docket</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+            <Link to={`/cases/${selectedCase.id}`} className="nf-button-secondary min-h-11 shrink-0 px-3 text-sm">
+              Open case <ArrowUpRight className="h-4 w-4" />
             </Link>
           )}
         </div>
@@ -106,50 +95,18 @@ export const EvidenceGraphPage: React.FC = () => {
       ) : graphData ? (
         <div className="space-y-6">
           {/* Summary Stats */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                <Network className="w-4 h-4 text-sky-600" />
-                <span>Total Entities</span>
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">
-                {graphData.statistics.total_nodes}
-              </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                <Share2 className="w-4 h-4 text-slate-600" />
-                <span>Total Links</span>
-              </div>
-              <div className="text-2xl font-black text-slate-900 mt-1">
-                {graphData.statistics.total_links}
-              </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Supporting Links</span>
-              </div>
-              <div className="text-2xl font-black text-emerald-700 mt-1">
-                {graphData.statistics.supporting_links}
-              </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                <AlertTriangle className="w-4 h-4 text-rose-600" />
-                <span>Contradictions Flagged</span>
-              </div>
-              <div className="text-2xl font-black text-rose-700 mt-1">
-                {graphData.statistics.contradictions_flagged}
-              </div>
-            </div>
+          <div className="flex flex-wrap gap-x-8 gap-y-3 border-y border-[#dedfd9] bg-[#fffefa] px-4 py-3 text-sm text-[#637178]">
+            <span className="inline-flex items-center gap-2"><Network className="h-4 w-4 text-[#28766d]" /><strong className="text-[#19343d]">{graphData.statistics.total_nodes}</strong> entities</span>
+            <span className="inline-flex items-center gap-2"><Share2 className="h-4 w-4 text-[#637178]" /><strong className="text-[#19343d]">{graphData.statistics.total_links}</strong> relationships</span>
+            <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-[#4d7259]" /><strong className="text-[#19343d]">{graphData.statistics.supporting_links}</strong> supporting links</span>
+            <span className="inline-flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-[#a14e49]" /><strong className="text-[#19343d]">{graphData.statistics.contradictions_flagged}</strong> potential contradictions</span>
           </div>
 
           <EvidenceGraph key={graphData.case_id} graphData={graphData} />
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-          No cases available to visualize.
+        <div className="border-y border-[#dedfd9] bg-[#fffefa] p-10 text-center text-sm text-[#637178]">
+          No case records are available to visualize.
         </div>
       )}
     </div>

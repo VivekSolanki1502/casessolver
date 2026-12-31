@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileText, ShieldCheck, Download, Eye, CheckCircle2, XCircle } from 'lucide-react';
+import { FileText, ShieldCheck, ShieldAlert, Eye, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { EvidenceItem } from '../../types';
 import { evidenceService } from '../../services/evidenceService';
 
@@ -17,6 +17,8 @@ export const EvidenceList: React.FC<Props> = ({
   onSelectDocument,
 }) => {
   const [filterParty, setFilterParty] = useState<'all' | 'plaintiff' | 'defendant'>('all');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const filtered = evidenceItems.filter((e) => {
     if (filterParty === 'all') return true;
@@ -24,8 +26,16 @@ export const EvidenceList: React.FC<Props> = ({
   });
 
   const handleVerify = async (evId: string, action: 'admit' | 'reject') => {
-    await evidenceService.verifyEvidence(evId, action);
-    if (onRefresh) onRefresh();
+    setActionError(null);
+    setBusyId(evId);
+    try {
+      await evidenceService.verifyEvidence(evId, action);
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to update evidence status.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   if (!evidenceItems || evidenceItems.length === 0) {
@@ -43,7 +53,7 @@ export const EvidenceList: React.FC<Props> = ({
         <div>
           <h3 className="font-bold text-sm text-slate-900">Submitted Evidence Exhibits</h3>
           <p className="text-xs text-slate-500">
-            Total {evidenceItems.length} exhibits submitted with cryptographically verifiable audit trails
+            Total {evidenceItems.length} exhibits on record
           </p>
         </div>
 
@@ -68,6 +78,13 @@ export const EvidenceList: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="mx-4 mt-4 bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-lg flex items-center gap-2 text-xs">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       {/* List Table */}
       <div className="divide-y divide-slate-100">
@@ -99,7 +116,7 @@ export const EvidenceList: React.FC<Props> = ({
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {ev.status}
+                    {ev.status.replace('_', ' ')}
                   </span>
                 </div>
 
@@ -110,9 +127,13 @@ export const EvidenceList: React.FC<Props> = ({
                   <span>&bull;</span>
                   <span>Submitted: {new Date(ev.submitted_at || ev.created_at).toLocaleDateString()}</span>
                   <span>&bull;</span>
-                  {ev.hash_verified && (
+                  {ev.hash_verified ? (
                     <span className="inline-flex items-center gap-1 text-teal-600 font-semibold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
                       <ShieldCheck className="w-3.5 h-3.5" /> SHA-256 Verified
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                      <ShieldAlert className="w-3.5 h-3.5" /> No Verified File Hash
                     </span>
                   )}
                 </div>
@@ -126,19 +147,31 @@ export const EvidenceList: React.FC<Props> = ({
                   onClick={() => onSelectDocument(ev.document_id!)}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 transition"
                 >
-                  <Eye className="w-3.5 h-3.5 text-slate-500" /> View Extracted Text
+                  <Eye className="w-3.5 h-3.5 text-slate-500" /> View Document
                 </button>
               )}
 
-              {/* Judicial Admission Action for Judge & Staff */}
-              {['judge', 'court_staff', 'admin'].includes(userRole || '') && ev.status !== 'admitted' && (
-                <button
-                  onClick={() => handleVerify(ev.id, 'admit')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center gap-1 transition"
-                  title="Mark exhibit as Admitted into Judicial Record"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Admit
-                </button>
+              {['judge', 'court_staff', 'admin'].includes(userRole || '') && (
+                <>
+                  {ev.status !== 'admitted' && (
+                    <button
+                      disabled={busyId === ev.id}
+                      onClick={() => handleVerify(ev.id, 'admit')}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center gap-1 transition"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Admit
+                    </button>
+                  )}
+                  {ev.status !== 'rejected' && (
+                    <button
+                      disabled={busyId === ev.id}
+                      onClick={() => handleVerify(ev.id, 'reject')}
+                      className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center gap-1 transition"
+                    >
+                      <XCircle className="w-3.5 h-3.5" /> Reject
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

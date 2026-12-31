@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { GitBranch, ShieldCheck, AlertTriangle, Building2, User, Lock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, GitBranch, Lock } from 'lucide-react';
 import { caseService } from '../services/caseService';
 import { legalResearchService, ConnectedCasesResponse } from '../services/legalResearchService';
 import { Case } from '../types';
@@ -8,7 +9,7 @@ import { ErrorMessage } from '../components/common/ErrorMessage';
 
 export const RelatedCasesPage: React.FC = () => {
   const [cases, setCases] = useState<Case[]>([]);
-  const [selectedCaseId, setSelectedCaseId] = useState<string>('');
+  const [selectedCaseId, setSelectedCaseId] = useState('');
   const [connections, setConnections] = useState<ConnectedCasesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -16,16 +17,16 @@ export const RelatedCasesPage: React.FC = () => {
   useEffect(() => {
     const fetchCases = async () => {
       try {
-        const cList = await caseService.getCases();
-        setCases(cList);
-        if (cList.length > 0) {
-          setSelectedCaseId(cList[0].id);
-        }
-      } catch (err: any) {
-        setError(err.message || 'Failed to fetch cases.');
+        const caseList = await caseService.getCases();
+        setCases(caseList);
+        if (caseList.length > 0) setSelectedCaseId(caseList[0].id);
+        else setLoading(false);
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Failed to fetch case records.');
+        setLoading(false);
       }
     };
-    fetchCases();
+    void fetchCases();
   }, []);
 
   const fetchConnections = async (caseId: string) => {
@@ -33,147 +34,108 @@ export const RelatedCasesPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await legalResearchService.getConnectedCases(caseId);
-      setConnections(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch connected cases.');
+      setConnections(await legalResearchService.getConnectedCases(caseId));
+    } catch (reason) {
+      setConnections(null);
+      setError(reason instanceof Error ? reason.message : 'Failed to fetch related-case records.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (selectedCaseId) {
-      fetchConnections(selectedCaseId);
-    }
+    if (selectedCaseId) void fetchConnections(selectedCaseId);
   }, [selectedCaseId]);
 
   return (
-    <div className="space-y-6">
-      
-      {/* Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-8">
+      <header className="flex flex-col gap-5 border-b border-[#dedfd9] pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold mb-2 border border-amber-200">
-            <GitBranch className="w-3.5 h-3.5" />
-            <span>Registry Intelligence Network</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900">
-            Case Connection Intelligence
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-            Detects common litigants, corporate entities, and potential duplicate filings across court divisions while strictly enforcing cross-case privacy.
+          <p className="nf-kicker inline-flex items-center gap-2"><GitBranch className="h-4 w-4" /> Case connections</p>
+          <h1 className="nf-page-title mt-2">Related matters</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Review possible relationships and duplicate-filing indicators among case records visible to this system. Matches are leads for human review, not findings.
           </p>
         </div>
+        <label className="min-w-0 md:w-[360px]">
+          <span className="mb-1 block text-xs font-semibold text-[#637178]">Compare from case</span>
+          <select
+            value={selectedCaseId}
+            onChange={(event) => setSelectedCaseId(event.target.value)}
+            className="min-h-11 w-full rounded-md border border-[#cfd5d0] bg-[#fffefa] px-3 text-sm"
+          >
+            {cases.map((caseItem) => <option key={caseItem.id} value={caseItem.id}>{caseItem.case_number} · {caseItem.title}</option>)}
+          </select>
+        </label>
+      </header>
 
-        {/* Case selector dropdown */}
-        <select
-          value={selectedCaseId}
-          onChange={(e) => setSelectedCaseId(e.target.value)}
-          className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-        >
-          {cases.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.case_number} &bull; {c.title.slice(0, 35)}...
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {error && <ErrorMessage message={error} onRetry={() => fetchConnections(selectedCaseId)} />}
+      {error && <ErrorMessage message={error} onRetry={() => { void fetchConnections(selectedCaseId); }} />}
 
       {loading ? (
-        <LoadingSpinner message="Scanning court registry indices..." size="lg" />
+        <LoadingSpinner message="Loading related-case records…" size="lg" />
       ) : connections ? (
-        <div className="space-y-6">
-          
-          {/* Summary Metric */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex items-center justify-between">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-y border-[#dedfd9] bg-[#fffefa] px-5 py-4">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Target Reference Docket
-              </span>
-              <h2 className="text-xl font-bold text-slate-900 mt-0.5">
-                {connections.target_case_number}
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Discovered {connections.total_connected_cases} related matters across system records
-              </p>
+              <span className="nf-kicker">Selected case</span>
+              <h2 className="mt-1 font-mono text-xl font-semibold text-[#19343d]">{connections.target_case_number}</h2>
+              <p className="mt-1 text-sm text-[#637178]">{connections.total_connected_cases} possible related records</p>
             </div>
-
-            <div className="text-right">
-              <span className="text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-200">
-                Duplicate Filings Flagged: {connections.duplicate_filings_flagged}
-              </span>
-            </div>
+            <p className="text-sm text-[#637178]"><strong className="text-[#19343d]">{connections.duplicate_filings_flagged}</strong> potential duplicate flags</p>
           </div>
 
-          {/* Connected Cases List */}
-          <div className="space-y-4">
-            {connections.connected_cases.map((cc) => (
-              <div
-                key={cc.related_case_id}
-                className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
-                      {cc.case_number}
-                    </span>
-                    <h3 className="font-bold text-base text-slate-900">{cc.title}</h3>
+          <section aria-label="Related case records" className="divide-y divide-[#dedfd9] border-b border-[#dedfd9]">
+            {connections.connected_cases.map((item) => (
+              <article key={item.related_case_id} className="space-y-4 bg-[#fffefa] px-5 py-5 sm:px-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-mono text-xs text-[#718087]">{item.case_number}</p>
+                    <h3 className="mt-1 font-semibold text-[#19343d]">{item.title}</h3>
                   </div>
-
-                  {cc.is_possible_duplicate && (
-                    <span className="text-xs font-bold bg-rose-100 text-rose-800 px-2.5 py-1 rounded-full uppercase flex items-center gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5" /> High Duplicate Probability
+                  {item.is_possible_duplicate && (
+                    <span className="inline-flex items-center gap-1.5 border border-[#e7c8c5] bg-[#fcf3f2] px-2 py-1 text-xs font-semibold text-[#8e423e]">
+                      <AlertTriangle className="h-3.5 w-3.5" /> Potential duplicate filing
                     </span>
                   )}
                 </div>
 
-                {/* Connection Reasons */}
-                <div className="space-y-2 text-xs">
-                  <h4 className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">
-                    Basis of Relatedness Discovery:
-                  </h4>
-                  {cc.connection_reasons.map((r, i) => (
-                    <div key={i} className="flex items-center gap-2 text-slate-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-                      <span>{r}</span>
-                    </div>
-                  ))}
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#718087]">Possible connection basis</h4>
+                  {item.connection_reasons.map((reason, index) => <p key={`${item.related_case_id}-${index}`} className="text-sm text-[#52656c]">{reason}</p>)}
                 </div>
 
-                {/* Privacy Badge */}
-                {cc.access_restricted && (
-                  <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500 flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>
-                      Pleadings and confidential exhibits in this related matter are protected by role-based access control.
-                    </span>
+                {item.access_restricted && (
+                  <div className="flex items-start gap-2 border-l-2 border-[#aebbc0] bg-[#f5f6f3] p-3 text-xs leading-5 text-[#637178]">
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#718087]" />
+                    <span>Access to this related matter is restricted. Its pleadings and confidential exhibits are not available in this view.</span>
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-slate-100 text-xs font-semibold text-amber-800 flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>{cc.action_advisory}</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e7e7e1] pt-3">
+                  <p className="flex items-start gap-1.5 text-sm leading-5 text-[#76552b]">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#9a682b]" />
+                    <span>{item.action_advisory}</span>
+                  </p>
+                  {!item.access_restricted && (
+                    <Link to={`/cases/${item.related_case_id}`} className="shrink-0 text-xs font-semibold text-[#1d5c55] hover:underline">
+                      Open permitted record →
+                    </Link>
+                  )}
                 </div>
-              </div>
+              </article>
             ))}
-
             {connections.connected_cases.length === 0 && (
-              <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400 text-sm">
-                No connected matters or duplicate filings detected in court registry.
-              </div>
+              <p className="bg-[#fffefa] px-6 py-10 text-center text-sm text-[#718087]">No possible related records were returned for this case.</p>
             )}
-          </div>
+          </section>
 
-          <div className="text-xs text-slate-500 bg-slate-50 p-4 rounded-xl border border-slate-200 leading-relaxed">
-            <strong>Advisory Guardrail:</strong> {connections.disclaimer}
-          </div>
-
+          <p className="border-l-2 border-[#c28a3a] bg-[#f7f0e5] px-4 py-3 text-xs leading-5 text-[#76552b]">
+            <strong>Review note:</strong> {connections.disclaimer}
+          </p>
         </div>
+      ) : !error ? (
+        <p className="border-y border-[#dedfd9] bg-[#fffefa] px-6 py-10 text-center text-sm text-[#718087]">No case records are available.</p>
       ) : null}
-
     </div>
   );
 };

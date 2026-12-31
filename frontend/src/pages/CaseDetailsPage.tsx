@@ -53,6 +53,7 @@ export const CaseDetailsPage: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [supplementalErrors, setSupplementalErrors] = useState<string[]>([]);
   const [statusUpdating, setStatusUpdating] = useState(false);
 
   // New Judicial Order Form State (For Judges)
@@ -67,22 +68,47 @@ export const CaseDetailsPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [caseData, evData, ordersData, graphResp, readinessResp, connResp] = await Promise.all([
+      setSupplementalErrors([]);
+      const [caseResult, evidenceResult, ordersResult, graphResult, readinessResult, connectedResult] = await Promise.allSettled([
         caseService.getCaseById(caseId),
-        evidenceService.getCaseEvidence(caseId).catch(() => []),
-        aiService.getJudicialOrders(caseId).catch(() => []),
-        aiService.getEvidenceGraph(caseId).catch(() => null),
-        aiService.getReadiness(caseId).catch(() => null),
-        legalResearchService.getConnectedCases(caseId).catch(() => null),
+        evidenceService.getCaseEvidence(caseId),
+        aiService.getJudicialOrders(caseId),
+        aiService.getEvidenceGraph(caseId),
+        aiService.getReadiness(caseId),
+        legalResearchService.getConnectedCases(caseId),
       ]);
-      setCaseItem(caseData);
-      setEvidenceItems(evData);
-      setJudicialOrders(ordersData);
-      setGraphData(graphResp);
-      setReadinessData(readinessResp);
-      setConnectedCases(connResp);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load case docket information.');
+      if (caseResult.status === 'rejected') throw caseResult.reason;
+      setCaseItem(caseResult.value);
+
+      const details: string[] = [];
+      if (evidenceResult.status === 'fulfilled') setEvidenceItems(evidenceResult.value);
+      else {
+        setEvidenceItems([]);
+        details.push(`Evidence records unavailable: ${evidenceResult.reason instanceof Error ? evidenceResult.reason.message : 'request failed'}`);
+      }
+      if (ordersResult.status === 'fulfilled') setJudicialOrders(ordersResult.value);
+      else {
+        setJudicialOrders([]);
+        details.push(`Judicial orders unavailable: ${ordersResult.reason instanceof Error ? ordersResult.reason.message : 'request failed'}`);
+      }
+      if (graphResult.status === 'fulfilled') setGraphData(graphResult.value);
+      else {
+        setGraphData(null);
+        details.push(`Evidence graph unavailable: ${graphResult.reason instanceof Error ? graphResult.reason.message : 'request failed'}`);
+      }
+      if (readinessResult.status === 'fulfilled') setReadinessData(readinessResult.value);
+      else {
+        setReadinessData(null);
+        details.push(`Readiness assessment unavailable: ${readinessResult.reason instanceof Error ? readinessResult.reason.message : 'request failed'}`);
+      }
+      if (connectedResult.status === 'fulfilled') setConnectedCases(connectedResult.value);
+      else {
+        setConnectedCases(null);
+        details.push(`Related-case data unavailable: ${connectedResult.reason instanceof Error ? connectedResult.reason.message : 'request failed'}`);
+      }
+      setSupplementalErrors(details);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load case docket information.');
     } finally {
       setLoading(false);
     }
@@ -152,7 +178,7 @@ export const CaseDetailsPage: React.FC = () => {
     <div className="space-y-6">
       
       {/* Top Breadcrumb & Return */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <Link
           to="/dashboard"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition"
@@ -160,17 +186,19 @@ export const CaseDetailsPage: React.FC = () => {
           <ArrowLeft className="w-4 h-4" /> Return to Case Repository
         </Link>
         <div className="flex items-center gap-2">
-          <Link
-            to={`/judicial-brief`}
-            className="px-3 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-xs font-bold transition flex items-center gap-1.5"
-          >
-            <Gavel className="w-3.5 h-3.5 text-purple-600" /> View 12-Section Judicial Brief
-          </Link>
+          {['judge', 'court_staff', 'admin'].includes(user?.role || '') && (
+            <Link
+              to="/judicial-brief"
+              className="nf-button-secondary min-h-9 px-3 py-1.5 text-xs"
+            >
+              <Gavel className="w-3.5 h-3.5 text-purple-600" /> View 12-Section Judicial Brief
+            </Link>
+          )}
         </div>
       </div>
 
       {/* Case Header Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-4">
+      <div className="nf-panel space-y-4 p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="font-mono text-sm font-black px-2.5 py-1 rounded bg-slate-900 text-white shadow-xs">
@@ -183,14 +211,14 @@ export const CaseDetailsPage: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CaseStatusBadge status={caseItem.procedural_status} />
             {['judge', 'court_staff', 'admin'].includes(user?.role || '') && (
               <select
                 disabled={statusUpdating}
                 value={caseItem.procedural_status}
                 onChange={(e) => handleStatusChange(e.target.value as ProceduralStatus)}
-                className="text-xs px-2.5 py-1 rounded-md border border-slate-300 bg-white font-semibold text-slate-700 focus:outline-none"
+                className="max-w-full min-w-0 text-xs px-2.5 py-1 rounded-md border border-slate-300 bg-white font-semibold text-slate-700 focus:outline-none"
               >
                 <option value="Submitted">Status: Submitted</option>
                 <option value="Awaiting Review">Status: Awaiting Review</option>
@@ -205,7 +233,7 @@ export const CaseDetailsPage: React.FC = () => {
         </div>
 
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+          <h1 className="font-editorial text-2xl leading-tight tracking-tight text-slate-900 sm:text-3xl">
             {caseItem.title}
           </h1>
           <p className="text-xs text-slate-600 mt-1 max-w-4xl leading-relaxed">
@@ -224,62 +252,53 @@ export const CaseDetailsPage: React.FC = () => {
           </div>
           <div className="flex items-center gap-1.5 font-semibold text-teal-700">
             <ShieldCheck className="w-4 h-4 text-teal-600" />
-            <span>Scrutiny Score: {readinessData?.readiness_score || 85}%</span>
+            <span>
+              Readiness assessment: {readinessData?.readiness_score != null ? `${readinessData.readiness_score}%` : 'Not assessed'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Two-Sided Litigant Standing Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        
-        {/* Plaintiff Side */}
-        <div className="bg-sky-50/50 border border-sky-200 rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between pb-2 border-b border-sky-100">
-            <span className="text-[11px] font-bold text-sky-800 uppercase tracking-wider">
-              Plaintiff / Claimant Standing
-            </span>
-            <span className="text-[10px] font-semibold bg-sky-100 text-sky-800 px-2 py-0.5 rounded">
-              Verified Deponent
-            </span>
-          </div>
-          <div className="mt-3">
-            <div className="font-bold text-sm text-slate-900">
-              {plaintiffParty?.full_name || 'Plaintiff Entity'}
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">{plaintiffParty?.email}</div>
-            <div className="text-xs text-slate-500 mt-0.5">{plaintiffParty?.address || 'Service address on record'}</div>
-            <div className="mt-2 text-[11px] text-sky-700 font-medium">
-              Representation: Adv. Sanjay Verma (Bar ID: D/1482/2012) &bull; Verified
-            </div>
-          </div>
+      <section aria-labelledby="parties-heading" className="border-y border-[#dedfd9] bg-[#fffefa] px-5 py-4 sm:px-6">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 id="parties-heading" className="font-editorial text-xl text-[#19343d]">Parties of record</h2>
+          <span className="text-xs text-[#718087]">Status reflects the available case record</span>
         </div>
-
-        {/* Defendant Side */}
-        <div className="bg-amber-50/50 border border-amber-200 rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between pb-2 border-b border-amber-100">
-            <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider">
-              Defendant / Respondent Standing
-            </span>
-            <span className="text-[10px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
-              {defendantParty?.service_status || 'Notice Dispatched'}
-            </span>
-          </div>
-          <div className="mt-3">
-            <div className="font-bold text-sm text-slate-900">
-              {defendantParty?.full_name || 'Respondent Entity'}
+        <div className="grid gap-4 md:grid-cols-2 md:divide-x md:divide-[#dedfd9]">
+          {([
+            ['Plaintiff / claimant', plaintiffParty],
+            ['Defendant / respondent', defendantParty],
+          ] as const).map(([label, party]) => (
+            <div key={label} className="min-w-0 py-2 md:px-5 first:pl-0 last:pr-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#19343d]">{label}</h3>
+                <span className="text-xs font-semibold text-[#637178]">
+                  {party ? (party.is_verified ? 'Identity verified' : 'Verification pending') : 'No party record'}
+                </span>
+              </div>
+              {party ? (
+                <dl className="mt-2 space-y-1 text-sm text-[#637178]">
+                  <div><dt className="sr-only">Name</dt><dd className="font-semibold text-[#354c54]">{party.full_name}</dd></div>
+                  {party.email && <div><dt className="sr-only">Email</dt><dd className="break-all">{party.email}</dd></div>}
+                  {party.address && <div><dt className="sr-only">Address</dt><dd>{party.address}</dd></div>}
+                  <div className="pt-1 text-xs">Service status: {party.service_status || 'Not recorded'}</div>
+                </dl>
+              ) : (
+                <p className="mt-2 text-sm text-[#718087]">Party details have not been recorded.</p>
+              )}
             </div>
-            <div className="text-xs text-slate-500 mt-0.5">{defendantParty?.email}</div>
-            <div className="text-xs text-slate-500 mt-0.5">{defendantParty?.address || 'Service address on record'}</div>
-            <div className="mt-2 text-[11px] text-amber-800 font-medium">
-              Representation: Adv. Priya Gupta (Bar ID: D/2190/2015) &bull; Verified
-            </div>
-          </div>
+          ))}
         </div>
+      </section>
 
-      </div>
+      {supplementalErrors.length > 0 && (
+        <div role="status" className="border-l-2 border-[#c28a3a] bg-[#fbf5e9] px-4 py-3 text-sm leading-5 text-[#76552b]">
+          Some case workspace sections could not be loaded. {supplementalErrors.join(' ')}
+        </div>
+      )}
 
       {/* Navigation Tabs */}
-      <div className="border-b border-slate-200 bg-white rounded-t-xl px-4 flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Case record sections" className="nf-tabs rounded-t-md border border-b-0 border-[#dedfd9] bg-[#fffefa] px-2 sm:px-4">
         {[
           { id: 'overview', label: 'Docket & Pleadings', icon: FileText },
           { id: 'evidence', label: `Evidence Exhibits (${evidenceItems.length})`, icon: Upload },
@@ -293,10 +312,13 @@ export const CaseDetailsPage: React.FC = () => {
           return (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`py-3.5 px-3 text-xs font-bold border-b-2 flex items-center gap-2 transition ${
+              className={`flex min-h-12 items-center gap-2 border-b-2 px-3 py-3 text-xs font-bold transition ${
                 activeTab === tab.id
-                  ? 'border-sky-600 text-sky-600 bg-sky-50/40'
+                  ? 'border-[#28766d] bg-[#f4f7f4] text-[#1d5c55]'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -354,14 +376,14 @@ export const CaseDetailsPage: React.FC = () => {
             <div>
               <h3 className="font-bold text-base text-slate-900">Chronological Case Timeline</h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Automatically extracted from pleadings, dated notices, and electronic logs
+                Events are drawn from available case records; extracted dates and details require review.
               </p>
             </div>
-            <span className="text-xs font-semibold text-teal-700 bg-teal-50 px-2.5 py-1 rounded border border-teal-200">
-              Verified Sequential Order
+            <span className="text-xs font-semibold text-slate-600 bg-slate-50 px-2.5 py-1 rounded border border-slate-200">
+              Record-based · review required
             </span>
           </div>
-          <CaseTimeline events={graphData?.statistics ? (graphData as any).timeline || [] : []} />
+          <CaseTimeline events={graphData?.timeline || []} />
         </div>
       )}
 
@@ -449,11 +471,11 @@ export const CaseDetailsPage: React.FC = () => {
       {activeTab === 'orders' && (
         <div className="space-y-6">
           {/* Judge Form to Record Order */}
-          {['judge', 'admin'].includes(user?.role || '') && (
+          {user?.role === 'judge' && (
             <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
               <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
                 <Gavel className="w-5 h-5 text-purple-600" />
-                <h3 className="font-bold text-base text-slate-900">Record Formal Judicial Order / Directions</h3>
+                <h3 className="font-bold text-base text-slate-900">Record Judge-Authored Order / Directions</h3>
               </div>
 
               <form onSubmit={handleRecordOrder} className="space-y-4">
@@ -515,7 +537,7 @@ export const CaseDetailsPage: React.FC = () => {
                     disabled={recordingOrder}
                     className="px-5 py-2 rounded-lg bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs transition shadow-sm flex items-center gap-2"
                   >
-                    {recordingOrder ? <LoadingSpinner size="sm" message="Signing..." /> : <>Sign & Pronounce Order</>}
+                    {recordingOrder ? <LoadingSpinner size="sm" message="Recording..." /> : <>Record Order</>}
                   </button>
                 </div>
               </form>
@@ -555,7 +577,7 @@ export const CaseDetailsPage: React.FC = () => {
                 {ord.digital_signature_hash && (
                   <div className="pt-2 text-[11px] text-teal-700 flex items-center gap-1.5 font-mono">
                     <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Digital Signature Hash: {ord.digital_signature_hash}</span>
+                    <span>Record Integrity Hash (not a digital signature): {ord.digital_signature_hash}</span>
                   </div>
                 )}
               </div>

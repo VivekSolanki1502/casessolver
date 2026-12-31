@@ -62,7 +62,9 @@ export const EvidenceUploader: React.FC<Props> = ({
         status,
       });
 
-      setSuccess(`Evidence item "${title || file.name}" recorded with verified SHA-256 integrity hash.`);
+      setSuccess(
+        `Evidence record "${title || file.name}" saved (${status === 'draft' ? 'private draft' : 'formally submitted'}).`
+      );
       setFile(null);
       setTitle('');
       setDescription('');

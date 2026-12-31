@@ -8,18 +8,18 @@ interface Props {
 export const CaseStatusBadge: React.FC<Props> = ({ status }) => {
   const statusStyles: Record<ProceduralStatus, string> = {
     'Draft': 'bg-slate-100 text-slate-700 border-slate-300',
-    'Submitted': 'bg-sky-100 text-sky-800 border-sky-300',
-    'Awaiting Review': 'bg-indigo-100 text-indigo-800 border-indigo-300',
-    'Awaiting Response': 'bg-amber-100 text-amber-800 border-amber-300',
-    'Evidence Submission': 'bg-teal-100 text-teal-800 border-teal-300',
-    'Under Judicial Review': 'bg-purple-100 text-purple-800 border-purple-300',
-    'Order Recorded': 'bg-emerald-100 text-emerald-800 border-emerald-300',
-    'Closed': 'bg-gray-200 text-gray-800 border-gray-400',
+    'Submitted': 'bg-[#edf2f0] text-[#365b55] border-[#cedbd4]',
+    'Awaiting Review': 'bg-[#edf2f0] text-[#365b55] border-[#cedbd4]',
+    'Awaiting Response': 'bg-[#fbf5e9] text-[#875f28] border-[#e7d2b4]',
+    'Evidence Submission': 'bg-[#edf2f0] text-[#365b55] border-[#cedbd4]',
+    'Under Judicial Review': 'bg-[#edf2f0] text-[#365b55] border-[#cedbd4]',
+    'Order Recorded': 'bg-[#f1f6f2] text-[#456c56] border-[#c6d6cc]',
+    'Closed': 'bg-slate-100 text-slate-700 border-slate-300',
   };
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+      className={`inline-flex items-center px-2.5 py-1 rounded text-xs font-semibold border ${
         statusStyles[status] || 'bg-slate-100 text-slate-800 border-slate-200'
       }`}
     >

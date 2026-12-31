@@ -25,7 +25,7 @@ class AnalysisReport(Base):
     judge_questions = Column(Text, nullable=True) # 11. Questions requiring judicial clarification
     confidence_caveats = Column(Text, nullable=True) # 12. Limitations & confidence caveats
     
-    status = Column(String(50), default="generated") # 'generating', 'generated', 'reviewed', 'judge_accepted', 'judge_edited'
+    status = Column(String(50), default="generated") # 'generated', 'stale', 'judge_accepted', 'judge_edited', 'judge_rejected'
     model_version = Column(String(50), default="gemini-1.5-pro-judicial-v1")
     generated_by = Column(String(36), ForeignKey("users.id"), nullable=True)
     

@@ -1,9 +1,4 @@
-from fastapi.testclient import TestClient
-from backend.app.main import app
-
-client = TestClient(app)
-
-def test_email_notifications_and_settings():
+def test_email_notifications_and_settings(client):
     admin_login = client.post("/api/auth/demo-login/admin")
     token = admin_login.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -19,4 +14,4 @@ def test_email_notifications_and_settings():
         "subject": "Automated Test Notice"
     }, headers=headers)
     assert test_resp.status_code == 200
-    assert test_resp.json()["delivery_status"] in ["sent", "delivered"]
+    assert test_resp.json()["delivery_status"] == "test_mode"

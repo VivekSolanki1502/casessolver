@@ -1,159 +1,161 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, CheckCircle2, Clock, AlertCircle, RefreshCw, Send, Eye, X } from 'lucide-react';
+import { Mail, RefreshCw, Eye, X } from 'lucide-react';
 import { emailService, EmailSettings } from '../services/emailService';
 import { NotificationItem } from '../types';
 import { EmailStatus } from '../components/notifications/EmailStatus';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ErrorMessage } from '../components/common/ErrorMessage';
+import { useAuth } from '../context/AuthContext';
 
 export const NotificationsPage: React.FC = () => {
+  const { user } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [settings, setSettings] = useState<EmailSettings | null>(null);
   const [previewNotif, setPreviewNotif] = useState<NotificationItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const canManageSettings = ['admin', 'court_staff'].includes(user?.role || '');
 
   const fetchEmailData = async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [nList, sData] = await Promise.all([
-        emailService.getNotifications(),
-        emailService.getEmailSettings().catch(() => null),
-      ]);
-      setNotifications(nList);
-      setSettings(sData);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load email notification logs.');
-    } finally {
-      setLoading(false);
+    setSettingsError(null);
+    const notificationResult = await emailService.getNotifications().then(
+      (data) => ({ status: 'fulfilled' as const, data }),
+      (reason: unknown) => ({ status: 'rejected' as const, reason }),
+    );
+    if (notificationResult.status === 'fulfilled') {
+      setNotifications(notificationResult.data);
+    } else {
+      setNotifications([]);
+      setError(notificationResult.reason instanceof Error ? notificationResult.reason.message : 'Failed to load notification records.');
     }
+
+    if (canManageSettings) {
+      try {
+        setSettings(await emailService.getEmailSettings());
+      } catch (reason) {
+        setSettings(null);
+        setSettingsError(reason instanceof Error ? reason.message : 'Failed to load email provider settings.');
+      }
+    } else {
+      setSettings(null);
+    }
+    setLoading(false);
   };
 
   useEffect(() => {
     fetchEmailData();
   }, []);
 
+  const badgeClassForStatus = (status: string) => {
+    if (status === 'delivered') return 'border border-[#c6d6cc] bg-[#f1f6f2] text-[#456c56]';
+    if (status === 'test_mode') return 'border border-[#e7d2b4] bg-[#fbf5e9] text-[#875f28]';
+    if (status === 'sent' || status === 'queued') return 'border border-[#cedbd4] bg-[#edf2f0] text-[#365b55]';
+    return 'border border-[#e7c8c5] bg-[#fcf3f2] text-[#8e423e]';
+  };
+
   return (
-    <div className="space-y-6">
-      
+    <div className="space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <header className="flex flex-col gap-4 border-b border-[#dedfd9] pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-bold mb-2 border border-sky-200">
-            <Mail className="w-3.5 h-3.5" />
-            <span>Transactional Legal Notification Engine</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900">
-            Email Notifications & Outbox Log
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            Real transactional alerts dispatched upon filing, evidence submission, responses, and judicial orders with delivery status tracking and idempotency controls.
+          <p className="nf-kicker inline-flex items-center gap-2"><Mail className="h-4 w-4" /> Case communications</p>
+          <h1 className="nf-page-title mt-2">Notifications</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#637178]">
+            Review notification records available to this account. Informational emails are not formal legal service.
           </p>
         </div>
 
         <button
-          onClick={fetchEmailData}
-          className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5"
+          type="button"
+          onClick={() => { void fetchEmailData(); }}
+          className="nf-button-secondary shrink-0"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh Outbox
+          <RefreshCw className="h-4 w-4" /> Refresh
         </button>
-      </div>
+      </header>
 
       {error && <ErrorMessage message={error} onRetry={fetchEmailData} />}
 
-      {/* Provider Configuration Widget (Admin / Court Staff) */}
       {settings && <EmailStatus settings={settings} onRefresh={fetchEmailData} />}
+      {settingsError && <p role="alert" className="text-sm text-rose-700">Email provider settings could not be loaded: {settingsError}</p>}
 
       {/* Notifications Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <h3 className="font-bold text-sm text-slate-900">
-            Dispatched Judicial Notifications ({notifications.length})
-          </h3>
-          <span className="text-xs text-slate-400">
-            Idempotency controlled &bull; Traceable delivery receipts
-          </span>
+      <section aria-labelledby="notification-records-heading">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="notification-records-heading" className="font-editorial text-2xl text-[#19343d]">Notification history</h2>
+          <span className="text-sm text-[#718087]">{notifications.length} records</span>
         </div>
-
-        {loading ? (
-          <LoadingSpinner message="Loading outbox records..." size="md" />
-        ) : (
-          <div className="divide-y divide-slate-100">
+        <div className="overflow-hidden rounded-md border border-[#dedfd9] bg-[#fffefa]">
+          {loading ? (
+            <div className="p-8"><LoadingSpinner message="Loading notification records…" size="md" /></div>
+          ) : notifications.length > 0 ? (
+            <ul className="divide-y divide-[#e7e7e1]">
             {notifications.map((n) => (
-              <div key={n.id} className="p-4 hover:bg-slate-50/70 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-900 text-sm">{n.subject}</span>
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
-                        n.delivery_status === 'delivered'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : n.delivery_status === 'sent'
-                          ? 'bg-sky-100 text-sky-800'
-                          : 'bg-rose-100 text-rose-800'
-                      }`}
-                    >
-                      {n.delivery_status}
+              <li key={n.id} className="flex flex-col justify-between gap-3 p-4 transition hover:bg-[#fafaf6] sm:flex-row sm:items-center">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-[#19343d]">{n.subject}</h3>
+                    <span className={`rounded px-2 py-1 text-[10px] font-bold uppercase ${badgeClassForStatus(n.delivery_status)}`}>
+                      {n.delivery_status.replace('_', ' ')}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 text-slate-500 text-[11px]">
-                    <span>Recipient: <strong className="text-slate-700">{n.recipient_email}</strong></span>
-                    <span>&bull;</span>
-                    <span>Event: <strong className="capitalize">{n.event_type.replace('_', ' ')}</strong></span>
-                    <span>&bull;</span>
-                    <span>Dispatched: {new Date(n.sent_at || n.created_at).toLocaleString()}</span>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#718087]">
+                    <span>{n.recipient_email}</span>
+                    <span className="capitalize">{n.event_type.replace(/_/g, ' ')}</span>
+                    <time dateTime={n.sent_at || n.created_at}>{new Date(n.sent_at || n.created_at).toLocaleString()}</time>
                   </div>
 
                   {n.error_message && (
-                    <div className="text-[11px] text-amber-700 pt-0.5">
-                      Delivery Note: {n.error_message}
+                    <div className="pt-1 text-xs text-[#875f28]">
+                      Delivery note: {n.error_message}
                     </div>
                   )}
                 </div>
 
-                <div className="shrink-0">
+                <div className="shrink-0 self-start sm:self-auto">
                   <button
+                    type="button"
                     onClick={() => setPreviewNotif(n)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#dedfd9] px-3 text-xs font-semibold text-[#52656c] transition hover:bg-[#f1f2ed]"
                   >
-                    <Eye className="w-3.5 h-3.5 text-slate-500" /> Preview Rendered Email
+                    <Eye className="h-3.5 w-3.5" /> Preview email
                   </button>
                 </div>
-              </div>
+              </li>
             ))}
+            </ul>
+          ) : <p className="px-6 py-12 text-center text-sm text-[#718087]">No notification records are available.</p>}
+        </div>
+      </section>
 
-            {notifications.length === 0 && (
-              <div className="p-12 text-center text-slate-400 text-xs">
-                No notification events recorded in the outbox.
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Rendered Email Preview Modal */}
+      {/* Sandboxed Email Preview Modal (prevents XSS) */}
       {previewNotif && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#19343d]/55 p-3 sm:p-5">
+          <div role="dialog" aria-modal="true" aria-labelledby="email-preview-title" className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-md border border-[#dedfd9] bg-[#fffefa]">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div>
-                <h3 className="font-bold text-sm text-slate-900">{previewNotif.subject}</h3>
+                <h3 id="email-preview-title" className="font-bold text-sm text-slate-900">{previewNotif.subject}</h3>
                 <span className="text-xs text-slate-500">To: {previewNotif.recipient_email}</span>
               </div>
               <button
                 onClick={() => setPreviewNotif(null)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition"
+                aria-label="Close email preview"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
-              <div
-                dangerouslySetInnerHTML={{ __html: previewNotif.body_html }}
-                className="border border-slate-200 rounded-lg overflow-hidden shadow-xs"
+            <div className="min-h-0 flex-1 bg-slate-100 p-3 sm:p-4">
+              <iframe
+                title="Sandboxed Email Preview"
+                sandbox=""
+                srcDoc={previewNotif.body_html}
+                className="h-[min(60vh,460px)] w-full rounded-md border border-slate-200 bg-white"
               />
             </div>
 
@@ -168,7 +170,6 @@ export const NotificationsPage: React.FC = () => {
           </div>
         </div>
       )}
-
     </div>
   );
 };
